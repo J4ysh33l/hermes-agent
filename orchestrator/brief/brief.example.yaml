@@ -17,8 +17,10 @@ sources:
   markets: true
 
 # ---------------------------------------------------------------- news topics
-# Every feed URL below answered with items on 2026-11-22 (The Economist's on 2026-11-29: it publishes
-# mostly on Thursdays, so its stories show up mainly in the Thursday and Friday briefs; articles are paywalled).
+# Every feed URL below answered with items on 2026-11-22; the markets and politics outlets after The
+# Hindu, and The Economist's sections, on 2026-11-29. The Economist publishes mostly on Thursdays, so its
+# stories show up mainly in the Thursday and Friday briefs (its articles are paywalled); the other
+# outlets publish daily. Each topic mixes several outlets, so no one source fills the brief.
 # Each topic is read from Google News RSS searches (last 24 h, India edition) and/or publisher
 # RSS feeds. hacker_news: true also pulls Hacker News top stories that match the keywords.
 # weight: 1 = normal, 2 = favour it when ranking, 0.5 = only if it is big.
@@ -49,6 +51,10 @@ topics:
     weight: 1
     queries: ["Sensex Nifty today", "Wall Street stocks close", "RBI OR Federal Reserve rates"]
     feeds:
+      - https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms
+      - https://www.livemint.com/rss/markets
+      - https://www.business-standard.com/rss/markets-106.rss
+      - https://feeds.bbci.co.uk/news/business/rss.xml
       - https://www.economist.com/finance-and-economics/rss.xml
       - https://www.economist.com/business/rss.xml
     per_run: 6
@@ -58,6 +64,8 @@ topics:
     queries: ["India politics", "Parliament India bill policy", "world news geopolitics"]
     feeds:
       - https://www.thehindu.com/news/national/feeder/default.rss
+      - https://indianexpress.com/section/india/feed/
+      - https://feeds.bbci.co.uk/news/world/rss.xml
       - https://www.economist.com/leaders/rss.xml
       - https://www.economist.com/international/rss.xml
       - https://www.economist.com/asia/rss.xml
