@@ -176,9 +176,10 @@ thread, From `hr.mailbox`, only after `/hr reply yes`.
 ## When someone leaves
 
 **Termination:** `/hr terminate Rahul Sharma, 15/12/2026, rahul@gmail.com` (or `Name:` `Last day:` `Mail:`
-lines; optional `Work:` the Microsoft 365 address, `Position:`, `Talk:` the day you told them).
-- The letter is `hr/templates/termination.docx` on your letterhead. The fields are `{{date}}`
-  `{{first}}` `{{talk_date}}` `{{as_position}}` `{{end}}` `{{email}}`. The PDF comes back to check,
+lines; optional `Work:` the Microsoft 365 address, `Position:`).
+- The letter is `hr/templates/termination.docx` on your letterhead. The fields are `{{ref}}`
+  `{{date}}` `{{first}}` `{{as_position}}` `{{end}}` (and `{{email}}` `{{name}}` if you add them). Its
+  Ref.No comes from the certificates' register; `/hr terminate no` gives it back. The PDF comes back to check,
   with the account it will turn off. That account is found by `Work:`, else by the full name; exactly
   one must match. Its job title fills the position when you give none.
 - `Mail:` must be a personal address: one at your mailbox's domain is refused, because the work

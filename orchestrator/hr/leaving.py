@@ -3,13 +3,14 @@ a Slack reminder) and the relieving letter that ``/hr certificate`` makes next t
 
 Both letters are Word files on your letterhead in ``$HERMES_HOME/hr/templates/`` (private repo, ``hr/``):
 
-``termination.docx``: {{date}} {{first}} {{talk_date}} {{as_position}} {{end}} {{email}}
+``termination.docx``: {{ref}} {{date}} {{first}} {{as_position}} {{end}} ({{email}} if you add it)
 ``relieving.docx``:   {{date}} {{ref}} {{name}} {{position}} {{start}} {{end}} {{his}} {{him}}
 
 ``/hr terminate`` takes one person: their name, the last working day and the email the letter goes to
 (a personal one: their work mailbox is turned off right after). Lines (``Name:`` ``Last day:`` ``Mail:``,
-optional ``Work:`` ``Position:`` ``Talk:``) or one line ``Rahul Sharma, 15/12/2026, rahul@gmail.com``.
-The work account is found by ``Work:``, else by the full name (exactly one account must have it).
+optional ``Work:`` ``Position:``) or one line ``Rahul Sharma, 15/12/2026, rahul@gmail.com``.
+The work account is found by ``Work:``, else by the full name (exactly one account must have it). The
+letter's Ref.No comes from the same register as the certificates (``certificates.json``).
 No model is used.
 """
 
@@ -29,9 +30,7 @@ KEYS = {"name": "name", "full name": "name", "employee": "name", "employee name"
         "date": "end", "relieving": "end", "relieving date": "end",
         "mail": "email", "email": "email", "email id": "email", "personal email": "email", "personal mail": "email",
         "to": "email", "work": "work", "work email": "work", "work mail": "work", "outlook": "work",
-        "office email": "work", "position": "position", "role": "position", "designation": "position",
-        "talk": "talk", "talked": "talk", "conversation": "talk", "discussed": "talk", "discussed on": "talk",
-        "meeting": "talk"}
+        "office email": "work", "position": "position", "role": "position", "designation": "position"}
 LEAD = re.compile(r"(?i)^\s*(end date|last working day|last day|lwd|end|on|till|until|by)\b[\s:=-]*")
 
 
@@ -42,7 +41,6 @@ class Leaver:
     email: str  # where the letter goes
     work: str = ""  # their Microsoft 365 address, when given
     position: str = ""
-    talk: date | None = None  # the conversation the letter follows; None = the day it is made
 
     @property
     def first(self) -> str:
@@ -94,26 +92,21 @@ def parse(text: str, today: date, domain: str = "") -> tuple[Leaver | None, list
     if email and domain and email.lower().endswith("@" + domain.lower()):
         problems.append(f"Mail: {email} is their work mailbox, which is turned off right after the letter goes. "
                         f"Give a personal email (Work: {email} names the account to turn off).")
-    end = talk = None
-    for key, label in (("end", "Last day"), ("talk", "Talk")):
-        if raw.get(key):
-            try:
-                found = _date(LEAD.sub("", raw[key]))
-            except ValueError as exc:
-                problems.append(f"{label}: {exc}")
-                continue
-            end, talk = (found, talk) if key == "end" else (end, found)
-    if talk and talk > today:
-        problems.append(f"Talk: {long_date(talk)} has not come yet")
+    end = None
+    if raw.get("end"):
+        try:
+            end = _date(LEAD.sub("", raw["end"]))
+        except ValueError as exc:
+            problems.append(f"Last day: {exc}")
     if problems or end is None:
         return None, problems
     title = name.title() if name == name.lower() else name
     return Leaver(title, end, email, raw.get("work", "").strip(),
-                  _position(raw["position"]) if raw.get("position") else "", talk), []
+                  _position(raw["position"]) if raw.get("position") else ""), []
 
 
-def termination_values(p: Leaver, today: date) -> dict[str, str]:
-    return {"date": long_date(today), "first": p.first, "talk_date": long_date(p.talk or today),
+def termination_values(p: Leaver, ref: str, today: date) -> dict[str, str]:
+    return {"ref": ref, "date": long_date(today), "first": p.first, "name": p.name,
             "as_position": f" as {p.position}" if p.position else "", "end": long_date(p.end), "email": p.email}
 
 

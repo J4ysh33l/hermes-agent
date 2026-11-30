@@ -148,12 +148,11 @@ Last day: 15/12/2026
 Mail: rahul@gmail.com          (personal: their work mailbox is turned off right after)
 Work: rahul@medochealth.in     (optional: the Microsoft 365 account; else found by the full name)
 Position: Data Analyst         (optional: else their job title in Microsoft 365)
-Talk: 28/11/2026               (optional: the day you told them; else today)
-→ the letter PDF to check and the account it will turn off. Nothing is sent yet.
+→ the letter PDF (Ref.No from the certificates' register) and the account it will turn off. Nothing is sent yet.
 /hr terminate test — the letter to you only
 /hr terminate yes — the letter to them From the HR mailbox (cc as set), then their Microsoft 365 sign-in
 blocked and every session ended (mailbox kept), and who to deactivate in Slack (your plan can't by API)
-/hr terminate show · no
+/hr terminate show · no (no gives its Ref.No back)
 Once, as a Microsoft 365 admin: python -m orchestrator.brief auth microsoft-admin
 Template: $HERMES_HOME/hr/templates/termination.docx (/hr sync pull fetches it). No model is used."""
 
@@ -1021,7 +1020,7 @@ def _term_text(saved: dict, minutes: int, today: date) -> str:
     p, acc = saved["leaver"], saved.get("account")
     end = date.fromisoformat(p["end"])
     lines = [f"**Termination letter: {p['name']}**" + (f", {saved['position']}" if saved.get("position") else ""),
-             f"Last working day: {offer.long_date(end)} · talk: {saved['talk']} · letter to: {p['email']}"]
+             f"Ref.No {saved['ref']} · last working day: {offer.long_date(end)} · letter to: {p['email']}"]
     if acc:
         lines.append(f"Microsoft 365: {acc['email']} ({acc['name']}{', ' + acc['title'] if acc['title'] else ''})"
                      + (" — sign-in blocked and sessions ended right after the letter goes" if acc["enabled"] == "yes"
@@ -1058,19 +1057,24 @@ def _term_make(ctx: Context, text: str) -> str:
         note = f"could not look up the account ({exc}). Once, as an admin: {ADMIN_LOGIN}"
     position = person.position or (acc or {}).get("title", "")
     if position and not person.position:
-        person = leaving.Leaver(person.name, person.end, person.email, person.work, position, person.talk)
+        person = leaving.Leaver(person.name, person.end, person.email, person.work, position)
     folder = ctx.paths.home / "terminations" / f"{today:%Y%m%d}-{leaving.key_part(person.name)}"
     doc = folder / (leaving.termination_stem(person) + ".docx")
+    register = certificate.Register(ctx.paths.home)
+    ref = register.take_for(today, kind="termination", name=person.name, position=position,
+                            end=person.end.isoformat())
     try:
-        docfill.fill(template, leaving.termination_values(person, today), doc)
+        docfill.fill(template, leaving.termination_values(person, ref, today), doc)
         pdf = convert([doc], folder)[0]
     except (TemplateError, PdfError) as exc:
-        return f"No letter was made ({person.name}): {exc}"
+        return f"No letter was made ({person.name}): {exc}. No number was used."
+    register.save()
+    store.push_file(ctx, certificate.FILE)
     try:
         Telegram(ctx.http, ctx.secrets).file(pdf, f"Termination letter: {person.name} (not sent)")
     except (NotesError, HttpError, OSError):
         pass  # the path is in the reply
-    saved = {"created": ctx.now, "position": position, "talk": offer.long_date(person.talk or today),
+    saved = {"created": ctx.now, "position": position, "ref": ref,
              "leaver": {"name": person.name, "email": person.email, "work": person.work, "end": person.end.isoformat()},
              "account": acc, "account_note": note, "items": [{"file": str(pdf)}]}
     path = _term_path(ctx)
@@ -1145,8 +1149,15 @@ def _term_yes(ctx: Context, _arg: str) -> str:
 def _term_no(ctx: Context, _arg: str) -> str:
     path = _term_path(ctx)
     if path.is_file():
+        saved = json.loads(path.read_text(encoding="utf-8"))
         path.unlink()
-        return "Dropped. Nothing was sent and no account was touched (the PDF stays in $HERMES_HOME/hr/terminations/)."
+        register = certificate.Register(ctx.paths.home)
+        back = register.give_back([saved["ref"]]) if saved.get("ref") else []
+        register.save()
+        store.push_file(ctx, certificate.FILE)
+        note = f" Ref.No {back[0]} given back." if back else ""
+        return ("Dropped. Nothing was sent and no account was touched (the PDF stays in "
+                "$HERMES_HOME/hr/terminations/)." + note)
     return "Dropped the expired termination letter from the recap." if expiry.clear(path) else "Nothing was waiting."
 
 

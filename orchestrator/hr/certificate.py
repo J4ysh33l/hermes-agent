@@ -184,12 +184,15 @@ class Register:
         return int(self.data.get("last", 0))
 
     def take(self, p: Person, today: date) -> str:
+        return self.take_for(today, name=p.name, position=p.position, start=p.start.isoformat(),
+                             end=p.end.isoformat())
+
+    def take_for(self, today: date, **row: str) -> str:
+        """The next number, for any HR letter (a termination letter adds kind="termination")."""
         number = self.last + 1
         ref = f"HR/{today.year}/{today.month}/{number:04d}"
         self.data["last"] = number
-        self.data.setdefault("issued", []).append(
-            {"ref": ref, "number": number, "name": p.name, "position": p.position, "start": p.start.isoformat(),
-             "end": p.end.isoformat(), "made": today.isoformat()})
+        self.data.setdefault("issued", []).append({"ref": ref, "number": number, **row, "made": today.isoformat()})
         return ref
 
     def give_back(self, refs: list[str]) -> list[str]:

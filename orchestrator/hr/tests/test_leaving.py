@@ -49,14 +49,13 @@ class Reading(unittest.TestCase):
         found, _ = leaving.parse("Rahul Sharma, 15th December 2026, rahul@gmail.com", TODAY, "co.com")
         self.assertEqual(found.end, date(2026, 12, 15))
 
-    def test_lines_with_position_and_talk(self):
+    def test_lines_with_position(self):
         found, problems = leaving.parse("Name: Rahul Sharma\nLast working day: 15/12/2026\nMail: r@gmail.com\n"
-                                        "Position: data analyst\nTalk: 18/11/2026", TODAY, "co.com")
+                                        "Position: data analyst", TODAY, "co.com")
         self.assertEqual(problems, [])
-        self.assertEqual((found.position, found.talk), ("Data Analyst", date(2026, 11, 18)))
-        values = leaving.termination_values(found, TODAY)
-        self.assertEqual((values["talk_date"], values["as_position"], values["end"]),
-                         ("18 November 2026", " as Data Analyst", "15 December 2026"))
+        values = leaving.termination_values(found, "HR/2026/11/0007", TODAY)
+        self.assertEqual((values["ref"], values["as_position"], values["end"]),
+                         ("HR/2026/11/0007", " as Data Analyst", "15 December 2026"))
 
     def test_the_letter_never_goes_to_the_work_mailbox_and_every_problem_is_named(self):
         _, problems = leaving.parse("Name: Rahul\nLast day: 15/12/2026\nMail: rahul@co.com", TODAY, "co.com")
@@ -91,8 +90,7 @@ class Flows(unittest.TestCase):
         (self.state / "brief.yaml").write_text("hr:\n  mailbox: hr@co.com\n  cc: [boss@co.com]\n", encoding="utf-8")
         templates = self.home / "hr/templates"
         templates.mkdir(parents=True)
-        word(templates / leaving.TERMINATION, [("Dear {{first}}, {{date}} {{talk_date}}{{as_position}} "
-                                                "{{end}} {{email}}", False)])
+        word(templates / leaving.TERMINATION, [("{{ref}} {{date}} Dear {{first}},{{as_position}} {{end}}", False)])
         word(templates / leaving.RELIEVING, [("{{date}} {{ref}} {{name}} {{position}} {{start}} {{end}} "
                                               "{{his}} {{him}}", False)])
         (templates / certificate.TEMPLATE).write_text(SVG, encoding="utf-8")
@@ -143,8 +141,8 @@ class Flows(unittest.TestCase):
         self.assertIn("**Termination letter: Rahul Sharma**, Data Analyst", shown)  # job title from Microsoft 365
         self.assertIn("rahul@co.com (Rahul Sharma, Data Analyst) — sign-in blocked", shown)
         self.assertIn("their accounts go off today, before it", shown)
-        self.assertIn("Dear Rahul, 18 November 2026 18 November 2026 as Data Analyst 15 December 2026 "
-                      "rahul@gmail.com", self.docs[0])
+        self.assertIn("HR/2026/11/0001 18 November 2026 Dear Rahul, as Data Analyst 15 December 2026", self.docs[0])
+        self.assertIn("Ref.No HR/2026/11/0001", shown)
         self.assertIn("to me@co.com only", self.hr("terminate test"))
         self.assertEqual((self.turned_off(), "ccRecipients" in self.mails[0]), (0, False))
         done = self.hr("terminate yes")
@@ -166,9 +164,12 @@ class Flows(unittest.TestCase):
         self.http.on("POST", GRAPH + "/me/sendMail", http_error(500))
         self.assertIn("No account was touched", self.hr("terminate yes"))
         self.assertEqual(self.turned_off(), 0)
-        self.hr("terminate Rahul Sharma, 15/12/2026, rahul@gmail.com")
-        self.assertIn("no account was touched", self.hr("terminate no"))
+        self.assertIn("HR/2026/11/0002", self.hr("terminate Rahul Sharma, 15/12/2026, rahul@gmail.com"))
+        dropped = self.hr("terminate no")
+        self.assertIn("no account was touched", dropped)
+        self.assertIn("Ref.No HR/2026/11/0002 given back", dropped)
         self.assertEqual(self.turned_off(), 0)
+        self.assertIn("number 0002", self.hr("certificate next"))
 
     def test_no_admin_consent_or_no_single_account_still_makes_the_letter_and_says_so(self):
         self.users = [RAHUL, {**RAHUL, "id": "u2"}]
