@@ -43,3 +43,8 @@ not a one-off script, so every rule applies (unpaid, months, several people, sig
   (Email:, Pronoun: optional). The Ref.No HR/<year>/<month>/<number> is added by itself; after making or
   dropping any, copy `$HERMES_HOME/hr/certificates.json` back to `hermes-handoffs/hr/` and push, or the
   next session reuses numbers. Send only on the user's word (`certificate test` / `certificate yes`).
+  The relieving letter (`hr/templates/relieving.docx`, same Ref.No) is made and mailed with it.
+- Termination: `python -m orchestrator.hr terminate <Name, last day, personal mail>` (one line per person) makes the letters
+  (`hr/templates/termination.docx`) and finds the Microsoft 365 account. Show the user the letter and the account;
+  `terminate test` mails it to the user only; `terminate yes`, only on the user's word, sends it and then turns
+  the account off (needs `python -m orchestrator.brief auth microsoft-admin` once). Slack is deactivated by the user.

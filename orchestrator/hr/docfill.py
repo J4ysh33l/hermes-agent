@@ -1,5 +1,6 @@
 """Fills ``{{field}}`` placeholders in a Word file, everywhere: body, tables (nested too), headers
-and footers. Word often splits a placeholder over several runs; a paragraph that holds one is
+and footers. A placeholder inside one run is filled in that run, so a bold part next to a plain one
+stays bold. Word often splits a placeholder over several runs; a paragraph that still holds one is
 rewritten into its first run, which keeps that run's font. A placeholder with no value stops the
 fill and names it, so a typo in the template never produces a document with a blank in it.
 """
@@ -49,8 +50,13 @@ def fill(template: Path, values: dict[str, str], out: Path) -> None:
     for paragraph in _all_paragraphs(document):
         if "{{" not in paragraph.text:  # also skips a merged cell's paragraph already filled
             continue
-        text = PLACEHOLDER.sub(lambda m: values[m.group(1)], paragraph.text)
         runs = paragraph.runs
+        for run in runs:  # a placeholder inside one run: filled there, so bold and plain parts keep their look
+            if "{{" in run.text:
+                run.text = PLACEHOLDER.sub(lambda m: values[m.group(1)], run.text)
+        if "{{" not in paragraph.text:
+            continue
+        text = PLACEHOLDER.sub(lambda m: values[m.group(1)], paragraph.text)
         runs[0].text = text
         for run in runs[1:]:
             run.text = ""

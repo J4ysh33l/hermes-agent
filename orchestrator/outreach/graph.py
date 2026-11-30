@@ -106,6 +106,39 @@ def me(http: Http, token: str) -> str:
     return data.get("mail") or data.get("userPrincipalName") or ""
 
 
+def account(http: Http, token: str, who: str) -> dict[str, str] | None:
+    """A Microsoft 365 account by its address, or by full name when exactly one account has it.
+    None when nothing (or more than one) matches. Needs User.Read.All (``outlook.ADMIN_SCOPES``)."""
+    select = "id,displayName,jobTitle,mail,userPrincipalName,accountEnabled"
+    if "@" in who:
+        safe = who.strip().replace("'", "''")
+        params = {"$filter": f"userPrincipalName eq '{safe}' or mail eq '{safe}'", "$select": select}
+    else:
+        safe = " ".join(who.split()).replace("'", "''")
+        params = {"$filter": f"displayName eq '{safe}'", "$select": select}
+    rows = _call(http, token, "GET", "/users", params=params).get("value") or []
+    if len(rows) != 1:
+        return None
+    r = rows[0]
+    return {"id": r.get("id") or "", "name": r.get("displayName") or "", "title": r.get("jobTitle") or "",
+            "email": r.get("mail") or r.get("userPrincipalName") or "",
+            "enabled": "yes" if r.get("accountEnabled", True) else "no"}
+
+
+def disable_account(http: Http, token: str, user_id: str) -> None:
+    """Blocks the account's sign-in and ends every session it has open (Outlook, Teams, phones). The
+    mailbox and files stay. Needs an admin role and ``outlook.ADMIN_SCOPES``."""
+    headers = {"Authorization": f"Bearer {token}"}
+    for method, path, body in (("PATCH", f"/users/{user_id}", {"accountEnabled": False}),
+                               ("POST", f"/users/{user_id}/revokeSignInSessions", {})):
+        try:  # 204 / 200; the body is not needed
+            http.request(method, GRAPH + path, headers=headers, json_body=body)
+        except HttpError as exc:
+            hint = (" (your login has no admin consent for this, or you are not a User Administrator: run "
+                    "python -m orchestrator.brief auth microsoft-admin)" if exc.status in (401, 403) else "")
+            raise OutreachError(f"Outlook {method} {path.rsplit('/', 1)[-1]}: HTTP {exc.status}{hint}") from None
+
+
 def cc_list(cc: tuple[str, ...], *skip: str) -> list[dict]:
     """Graph recipients for ``cc``, without blanks, repeats or any address in ``skip`` (any case)."""
     seen = {s.strip().lower() for s in skip if s}

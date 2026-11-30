@@ -173,6 +173,38 @@ thread, From `hr.mailbox`, only after `/hr reply yes`.
   A sent reply clears the mail from the waiting list. A draft expires after `hr.preview_minutes`;
   an expired one stays in the 20:00 recap until `/resume` or `/hr reply no`.
 
+## When someone leaves
+
+**Termination:** `/hr terminate Rahul Sharma, 15/12/2026, rahul@gmail.com` (or `Name:` `Last day:` `Mail:`
+lines; optional `Work:` the Microsoft 365 address, `Position:`). Several people in one message: one line
+each, or one `Name:` line starting each person (a line written once, e.g. one `Last day:`, is for everyone).
+Two people with the same mail or the same account make nothing.
+- The letter is `hr/templates/termination.docx` on your letterhead. The fields are `{{ref}}`
+  `{{date}}` `{{first}}` `{{as_position}}` `{{end}}` (and `{{email}}` `{{name}}` if you add them). Its
+  Ref.No comes from the certificates' register; `/hr terminate no` gives it back. The PDF comes back to check,
+  with the account it will turn off. That account is found by `Work:`, else by the full name; exactly
+  one must match. Its job title fills the position when you give none.
+- `Mail:` must be a personal address: one at your mailbox's domain is refused, because the work
+  mailbox goes off right after.
+- `/hr terminate test` sends the letter to you only and touches no account.
+- `/hr terminate yes` sends each letter From the HR mailbox, with `hr.cc` copied. Only once that letter went:
+  the Microsoft 365 account's sign-in is blocked (`accountEnabled: false`) and every session is
+  ended. The mailbox and files stay. A failed send touches no account.
+- Slack Free/Pro can't deactivate anyone by API, so the reply says who to deactivate and where.
+  Set `hr.slack_admin_url` to your workspace's admin page to get a direct link.
+- **Admin login, once:** `python -m orchestrator.brief auth microsoft-admin`, as a Microsoft 365
+  Global or User Administrator. It adds User.Read.All, User.EnableDisableAccount.All and
+  User.RevokeSessions.All to the same login, with admin consent. Without it the letter is still
+  made, and the reply says the account was not touched.
+
+**Experience certificate + relieving letter:** `/hr certificate` (Name, Position, Start, End; Email,
+Pronoun optional).
+- It makes the certificate from your design, plus the relieving letter
+  `hr/templates/relieving.docx` (`{{date}}` `{{ref}}` `{{name}}` `{{position}}` `{{start}}` `{{end}}`
+  `{{his}}` `{{him}}`) with the same Ref.No.
+- `/hr certificate yes` mails both PDFs in one email.
+- Without `relieving.docx`, only the certificate is made, and the preview says so.
+
 ## Setup
 
 - **Outlook:** the Entra app needs delegated **Mail.Send** with admin consent. Then sign in once
@@ -193,7 +225,7 @@ thread, From `hr.mailbox`, only after `/hr reply yes`.
   - `/hr payslip skip` makes only the good rows; a changed sheet or a missing column makes nothing
   - interviews: one Teams link, each candidate only on their own slot, overlaps and past times refused
   - with `hr.mailbox`, candidates are mailed From it with an .ics; the slots stay on your calendar
-  - placeholders split across runs
+  - placeholders split across runs; one inside a single run keeps that run's bold
   - PDFs made, and the agent's reply carries no figures
   - `test` emails only you, `yes` emails each person their own PDF
   - with `hr.mailbox` set, every slip goes out From it

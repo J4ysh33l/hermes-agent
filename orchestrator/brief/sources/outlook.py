@@ -23,6 +23,8 @@ LOGIN = "https://login.microsoftonline.com/{tenant}/oauth2/v2.0"
 SCOPES = "offline_access Mail.Read"
 MEETING_SCOPES = "offline_access Calendars.ReadWrite User.ReadBasic.All"  # orchestrator/outreach
 SEND_SCOPES = "offline_access Mail.Send User.Read"  # orchestrator/hr: mail from your mailbox; /me for tests
+ADMIN_SCOPES = ("offline_access User.Read.All User.EnableDisableAccount.All "
+                "User.RevokeSessions.All")  # orchestrator/hr /hr terminate: turn off a leaver's account (admin)
 TODO_SCOPES = "offline_access Tasks.ReadWrite"  # orchestrator/myday: Microsoft To Do
 NOTES_SCOPES = ("offline_access Calendars.ReadWrite OnlineMeetings.Read OnlineMeetingTranscript.Read.All "
                 "OnlineMeetingRecording.Read.All")  # orchestrator/notes: Teams transcripts and recordings
