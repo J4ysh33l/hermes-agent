@@ -176,7 +176,9 @@ thread, From `hr.mailbox`, only after `/hr reply yes`.
 ## When someone leaves
 
 **Termination:** `/hr terminate Rahul Sharma, 15/12/2026, rahul@gmail.com` (or `Name:` `Last day:` `Mail:`
-lines; optional `Work:` the Microsoft 365 address, `Position:`).
+lines; optional `Work:` the Microsoft 365 address, `Position:`). Several people in one message: one line
+each, or one `Name:` line starting each person (a line written once, e.g. one `Last day:`, is for everyone).
+Two people with the same mail or the same account make nothing.
 - The letter is `hr/templates/termination.docx` on your letterhead. The fields are `{{ref}}`
   `{{date}}` `{{first}}` `{{as_position}}` `{{end}}` (and `{{email}}` `{{name}}` if you add them). Its
   Ref.No comes from the certificates' register; `/hr terminate no` gives it back. The PDF comes back to check,
@@ -185,7 +187,7 @@ lines; optional `Work:` the Microsoft 365 address, `Position:`).
 - `Mail:` must be a personal address: one at your mailbox's domain is refused, because the work
   mailbox goes off right after.
 - `/hr terminate test` sends the letter to you only and touches no account.
-- `/hr terminate yes` sends the letter From the HR mailbox, with `hr.cc` copied. Only once it went:
+- `/hr terminate yes` sends each letter From the HR mailbox, with `hr.cc` copied. Only once that letter went:
   the Microsoft 365 account's sign-in is blocked (`accountEnabled: false`) and every session is
   ended. The mailbox and files stay. A failed send touches no account.
 - Slack Free/Pro can't deactivate anyone by API, so the reply says who to deactivate and where.

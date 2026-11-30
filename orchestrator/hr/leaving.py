@@ -6,7 +6,7 @@ Both letters are Word files on your letterhead in ``$HERMES_HOME/hr/templates/``
 ``termination.docx``: {{ref}} {{date}} {{first}} {{as_position}} {{end}} ({{email}} if you add it)
 ``relieving.docx``:   {{date}} {{ref}} {{name}} {{position}} {{start}} {{end}} {{his}} {{him}}
 
-``/hr terminate`` takes one person: their name, the last working day and the email the letter goes to
+``/hr terminate`` takes one person or several (each ``Name:`` line, or each line, is one): their name, the last working day and the email the letter goes to
 (a personal one: their work mailbox is turned off right after). Lines (``Name:`` ``Last day:`` ``Mail:``,
 optional ``Work:`` ``Position:``) or one line ``Rahul Sharma, 15/12/2026, rahul@gmail.com``.
 The work account is found by ``Work:``, else by the full name (exactly one account must have it). The
@@ -65,18 +65,39 @@ def _free(text: str) -> dict[str, str]:
     return raw
 
 
-def parse(text: str, today: date, domain: str = "") -> tuple[Leaver | None, list[str]]:
-    """(the leaver, problems). ``domain``: your company's mail domain: an address on it is their work
-    account, never where the letter goes."""
+PERSONAL = ("name", "email", "work")  # never shared from one person to the others
+
+
+def _blocks(text: str) -> tuple[list[dict[str, str]], list[str]]:
+    """One raw dict per person. Lines: each Name: starts a person, a line written once is for everyone
+    (e.g. one Last day: for all). One line each: every line with an email address is a person."""
     lines = _lines(text)
-    keyed = any(label in KEYS for label, _v in lines)
-    raw = {KEYS[label]: value for label, value in lines if label in KEYS} if keyed else _free(text)
-    unknown = [f"Not understood: '{label}'" for label, _v in lines if label not in KEYS] if keyed else []
+    if any(label in KEYS for label, _v in lines):
+        unknown = [f"Not understood: '{label}'" for label, _v in lines if label not in KEYS]
+        pairs = [(KEYS[label], value) for label, value in lines if label in KEYS]
+        starts = [i for i, (k, _v) in enumerate(pairs) if k == "name"] or [0]
+        counts: dict[str, int] = {}
+        for k, _v in pairs:
+            counts[k] = counts.get(k, 0) + 1
+        shared = {k: v for k, v in pairs if counts[k] == 1 and k not in PERSONAL}
+        people = []
+        for n, start in enumerate(starts):
+            end = starts[n + 1] if n + 1 < len(starts) else len(pairs)
+            own = dict(pairs[:start] if n == 0 else []) | dict(pairs[start:end])
+            people.append({**shared, **own})
+        return people, unknown
+    rows = [ln for ln in text.splitlines() if ln.strip()]
+    if sum(1 for ln in rows if FIND_EMAIL.search(ln)) > 1:
+        return [_free(ln) for ln in rows], []
+    return [_free(text)], []
+
+
+def _one(raw: dict[str, str], domain: str, who: str) -> tuple[Leaver | None, list[str]]:
     emails = (raw.pop("emails", "") or "").split()
     for address in emails:  # the free form: one on your domain is the work account
         on_domain = domain and address.lower().endswith("@" + domain.lower())
         raw.setdefault("work" if on_domain else "email", address)
-    problems = list(unknown)
+    problems = []
     name = " ".join(raw.get("name", "").split())
     if not name:
         problems.append("Name is missing (Name: …, Last day: dd/mm/yyyy, Mail: their personal email)")
@@ -99,10 +120,38 @@ def parse(text: str, today: date, domain: str = "") -> tuple[Leaver | None, list
         except ValueError as exc:
             problems.append(f"Last day: {exc}")
     if problems or end is None:
-        return None, problems
+        return None, [who + p for p in problems]
     title = name.title() if name == name.lower() else name
     return Leaver(title, end, email, raw.get("work", "").strip(),
                   _position(raw["position"]) if raw.get("position") else ""), []
+
+
+def parse_all(text: str, today: date, domain: str = "") -> tuple[list[Leaver], list[str]]:
+    """(everyone, problems); any problem means nobody. ``domain``: your company's mail domain: an address
+    on it is a work account, never where a letter goes."""
+    blocks, problems = _blocks(text)
+    people = []
+    for n, raw in enumerate(blocks, 1):
+        label = " ".join(raw.get("name", "").split()) or f"Person {n}"
+        found, wrong = _one(dict(raw), domain, f"{label}: " if len(blocks) > 1 else "")
+        problems += wrong
+        if found:
+            people.append(found)
+    seen: dict[str, str] = {}
+    for p in people:
+        for key in (p.name.lower(), p.email.lower(), p.work.lower()):
+            if key and key in seen and seen[key] != p.name:
+                problems.append(f"{p.name} and {seen[key]} share '{key}': each person needs their own")
+            elif key and key in seen:
+                problems.append(f"{p.name} is in the list twice")
+            seen.setdefault(key, p.name)
+    return ([] if problems else people), list(dict.fromkeys(problems))
+
+
+def parse(text: str, today: date, domain: str = "") -> tuple[Leaver | None, list[str]]:
+    """One person (the first, when the message has several)."""
+    people, problems = parse_all(text, today, domain)
+    return (people[0] if people else None), problems
 
 
 def termination_values(p: Leaver, ref: str, today: date) -> dict[str, str]:

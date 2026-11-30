@@ -140,18 +140,20 @@ mailbox, drop them (their numbers are given back)
 Templates: $HERMES_HOME/hr/templates/certificate_experience.svg and relieving.docx (the relieving letter
 on your letterhead, same Ref.No; /hr sync pull fetches both). No model is used."""
 
-TERM_HELP = """**/hr terminate** — the termination letter to one person, then their accounts closed, only after your yes
+TERM_HELP = """**/hr terminate** — termination letters, then each person's accounts closed, only after your yes
 /hr terminate Rahul Sharma, 15/12/2026, rahul@gmail.com
-or lines:
+Several people: one line each, or Name: lines (each Name: starts a person; a line written once, e.g. one
+Last day:, is for everyone). Or lines:
 Name: Rahul Sharma
 Last day: 15/12/2026
 Mail: rahul@gmail.com          (personal: their work mailbox is turned off right after)
 Work: rahul@medochealth.in     (optional: the Microsoft 365 account; else found by the full name)
 Position: Data Analyst         (optional: else their job title in Microsoft 365)
 → the letter PDF (Ref.No from the certificates' register) and the account it will turn off. Nothing is sent yet.
-/hr terminate test — the letter to you only
-/hr terminate yes — the letter to them From the HR mailbox (cc as set), then their Microsoft 365 sign-in
-blocked and every session ended (mailbox kept), and who to deactivate in Slack (your plan can't by API)
+/hr terminate test — the letters to you only
+/hr terminate yes — each letter From the HR mailbox (cc as set), then that person's Microsoft 365 sign-in
+blocked and every session ended (mailbox kept; a letter that fails leaves that account on), and who to
+deactivate in Slack (your plan can't by API)
 /hr terminate show · no (no gives its Ref.No back)
 Once, as a Microsoft 365 admin: python -m orchestrator.brief auth microsoft-admin
 Template: $HERMES_HOME/hr/templates/termination.docx (/hr sync pull fetches it). No model is used."""
@@ -1011,72 +1013,97 @@ ADMIN_LOGIN = "python -m orchestrator.brief auth microsoft-admin"
 ADMIN_CENTRE = "https://admin.microsoft.com/#/users"
 
 
-def _slack_line(ctx: Context, name: str, work: str) -> str:
-    where = ctx.settings.slack_admin_url or "Slack → your workspace name → Tools & settings → Manage members"
-    return f"Slack: deactivate {name}{f' ({work})' if work else ''} yourself: {where} → ⋯ → Deactivate account."
-
-
 def _term_text(saved: dict, minutes: int, today: date) -> str:
-    p, acc = saved["leaver"], saved.get("account")
-    end = date.fromisoformat(p["end"])
-    lines = [f"**Termination letter: {p['name']}**" + (f", {saved['position']}" if saved.get("position") else ""),
-             f"Ref.No {saved['ref']} · last working day: {offer.long_date(end)} · letter to: {p['email']}"]
-    if acc:
-        lines.append(f"Microsoft 365: {acc['email']} ({acc['name']}{', ' + acc['title'] if acc['title'] else ''})"
-                     + (" — sign-in blocked and sessions ended right after the letter goes" if acc["enabled"] == "yes"
-                        else " — already turned off"))
-    else:
-        lines.append(f"⚠️ Microsoft 365: {saved['account_note']}")
-    lines.append("Slack: you deactivate them (Hermes reminds you after yes).")
-    if end > today:
-        lines.append(f"⚠️ Their last day is {offer.long_date(end)}: with yes, their accounts go off today, before it.")
-    if end < today:
-        lines.append(f"⚠️ Their last day, {offer.long_date(end)}, has passed.")
-    lines.append("File: " + Path(saved["items"][0]["file"]).name)
-    lines.append(f"/hr terminate test — the letter to you only · /hr terminate yes — send it and turn the "
-                 f"account off · /hr terminate no — drop (waits {minutes} min)")
+    letters = saved["letters"]
+    lines = [f"**{len(letters)} termination letters**, not sent:"] if len(letters) > 1 else []
+    for n, one in enumerate(letters, 1):
+        p, acc = one["leaver"], one.get("account")
+        end = date.fromisoformat(p["end"])
+        head = f"{n}. " if len(letters) > 1 else ""
+        lines += [f"{head}**Termination letter: {p['name']}**" + (f", {one['position']}" if one.get("position") else ""),
+                  f"Ref.No {one['ref']} · last working day: {offer.long_date(end)} · letter to: {p['email']}"]
+        if acc:
+            lines.append(f"Microsoft 365: {acc['email']} ({acc['name']}{', ' + acc['title'] if acc['title'] else ''})"
+                         + (" — sign-in blocked and sessions ended right after the letter goes"
+                            if acc["enabled"] == "yes" else " — already turned off"))
+        else:
+            lines.append(f"⚠️ Microsoft 365: {one['account_note']}")
+        if end > today:
+            lines.append(f"⚠️ Their last day is {offer.long_date(end)}: with yes, their accounts go off today, before it.")
+        if end < today:
+            lines.append(f"⚠️ Their last day, {offer.long_date(end)}, has passed.")
+        lines.append("File: " + Path(one["file"]).name)
+    lines.append("Slack: you deactivate them (Hermes lists who after yes).")
+    lines.append(f"/hr terminate test — the letters to you only · /hr terminate yes — send each and turn that "
+                 f"account off · /hr terminate no — drop, numbers given back (waits {minutes} min)")
     return "\n".join(lines)
+
+
+def _term_account(ctx: Context, token: str, person: leaving.Leaver) -> tuple[dict | None, str]:
+    acc = graph.account(ctx.http, token, person.work or person.name)
+    if acc is None:
+        return None, (f"no single account {'at ' + person.work if person.work else 'named ' + person.name}: add "
+                      f"Work: their address, or turn it off yourself at {ADMIN_CENTRE}")
+    return acc, ""
 
 
 def _term_make(ctx: Context, text: str) -> str:
     s, today = ctx.settings, datetime.fromtimestamp(ctx.now, TZ).date()
-    person, problems = leaving.parse(text, today, _domain(ctx))
-    if problems or person is None:
+    people, problems = leaving.parse_all(text, today, _domain(ctx))
+    if problems or not people:
         return "\n".join(["No letter was made. Fix this and send it again:", *(f"• {p}" for p in problems), "",
                           "/hr terminate help for the format"])
+    if len(people) > s.max_offers:
+        return f"No letter was made: {len(people)} people in one message, at most {s.max_offers} (hr.max_offers)."
     template = ctx.paths.templates / leaving.TERMINATION
     if not template.is_file():
         return f"No termination template at {template}. /hr sync pull fetches it from your private repo."
-    acc, note = None, ""
     try:
-        acc = graph.account(ctx.http, _admin_token(ctx), person.work or person.name)
-        if acc is None:
-            note = (f"no single account {'at ' + person.work if person.work else 'named ' + person.name}: add "
-                    f"Work: their address, or turn it off yourself at {ADMIN_CENTRE}")
+        token, login_note = _admin_token(ctx), ""
     except OutreachError as exc:
-        note = f"could not look up the account ({exc}). Once, as an admin: {ADMIN_LOGIN}"
-    position = person.position or (acc or {}).get("title", "")
-    if position and not person.position:
-        person = leaving.Leaver(person.name, person.end, person.email, person.work, position)
-    folder = ctx.paths.home / "terminations" / f"{today:%Y%m%d}-{leaving.key_part(person.name)}"
-    doc = folder / (leaving.termination_stem(person) + ".docx")
+        token, login_note = "", f"could not look up the account ({exc}). Once, as an admin: {ADMIN_LOGIN}"
+    found: list[tuple[leaving.Leaver, dict | None, str]] = []
+    for person in people:
+        acc, note = None, login_note
+        if token:
+            try:
+                acc, note = _term_account(ctx, token, person)
+            except OutreachError as exc:
+                note = f"could not look up the account ({exc}). Once, as an admin: {ADMIN_LOGIN}"
+        position = person.position or (acc or {}).get("title", "")
+        found.append((leaving.Leaver(person.name, person.end, person.email, person.work, position), acc, note))
+    taken = [a["email"].lower() for _p, a, _n in found if a]
+    twice = sorted({e for e in taken if taken.count(e) > 1})
+    if twice:
+        return f"No letter was made: {', '.join(twice)} would be turned off for more than one person. Add Work: lines."
     register = certificate.Register(ctx.paths.home)
-    ref = register.take_for(today, kind="termination", name=person.name, position=position,
-                            end=person.end.isoformat())
+    letters, docs = [], []
+    for person, acc, note in found:
+        ref = register.take_for(today, kind="termination", name=person.name, position=person.position,
+                                end=person.end.isoformat())
+        folder = ctx.paths.home / "terminations" / f"{today:%Y%m%d}-{leaving.key_part(person.name)}"
+        doc = folder / (leaving.termination_stem(person) + ".docx")
+        try:
+            docfill.fill(template, leaving.termination_values(person, ref, today), doc)
+        except TemplateError as exc:
+            return f"No letter was made ({person.name}): {exc}. No number was used."
+        docs.append(doc)
+        letters.append({"position": person.position, "ref": ref, "account": acc, "account_note": note,
+                        "leaver": {"name": person.name, "email": person.email, "work": person.work,
+                                   "end": person.end.isoformat()}})
     try:
-        docfill.fill(template, leaving.termination_values(person, ref, today), doc)
-        pdf = convert([doc], folder)[0]
-    except (TemplateError, PdfError) as exc:
-        return f"No letter was made ({person.name}): {exc}. No number was used."
-    register.save()
+        pdfs = [convert([d], d.parent)[0] for d in docs]
+    except PdfError as exc:
+        return f"No letter was made: {exc}. No number was used."
+    register.save()  # numbers are used only once every letter was made
     store.push_file(ctx, certificate.FILE)
-    try:
-        Telegram(ctx.http, ctx.secrets).file(pdf, f"Termination letter: {person.name} (not sent)")
-    except (NotesError, HttpError, OSError):
-        pass  # the path is in the reply
-    saved = {"created": ctx.now, "position": position, "ref": ref,
-             "leaver": {"name": person.name, "email": person.email, "work": person.work, "end": person.end.isoformat()},
-             "account": acc, "account_note": note, "items": [{"file": str(pdf)}]}
+    for one, pdf in zip(letters, pdfs):
+        one["file"] = str(pdf)
+        try:
+            Telegram(ctx.http, ctx.secrets).file(pdf, f"Termination letter: {one['leaver']['name']} (not sent)")
+        except (NotesError, HttpError, OSError):
+            pass  # the paths are in the reply
+    saved = {"created": ctx.now, "letters": letters, "items": [{"file": one["file"]} for one in letters]}
     path = _term_path(ctx)
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -1084,11 +1111,11 @@ def _term_make(ctx: Context, text: str) -> str:
     return _term_text(saved, s.preview_minutes, today)
 
 
-def _term_mail(ctx: Context, token: str, saved: dict, to: tuple[str, str], test: bool = False) -> str:
-    s, p = ctx.settings, saved["leaver"]
-    pdf = Path(saved["items"][0]["file"])
+def _term_mail(ctx: Context, token: str, one: dict, to: tuple[str, str], test: bool = False) -> str:
+    s, p = ctx.settings, one["leaver"]
+    pdf = Path(one["file"])
     if not pdf.is_file():
-        return f"{pdf.name} is gone; make it again with /hr terminate"
+        return f"{p['name']}: {pdf.name} is gone; make it again with /hr terminate"
     values = {"first": p["name"].split()[0], "name": p["name"], "company": s.interview.company,
               "sender": s.sender_name or "HR Team"}
     try:
@@ -1097,7 +1124,7 @@ def _term_mail(ctx: Context, token: str, saved: dict, to: tuple[str, str], test:
                         sender=s.mailbox, cc=() if test else s.cc)
     except (OutreachError, HttpError, OSError) as exc:
         ctx.log(to[1], str(pdf), False, str(exc), test)
-        return str(exc)
+        return f"{p['name']}: {exc}"
     ctx.log(to[1], str(pdf), True, test=test)
     return ""
 
@@ -1114,9 +1141,11 @@ def _term_test(ctx: Context, _arg: str) -> str:
         return f"No termination letter is waiting (one expires after {ctx.settings.preview_minutes} min)."
     token = _token(ctx)
     me = graph.me(ctx.http, token)
-    failed = _term_mail(ctx, token, saved, (saved["leaver"]["name"], me), test=True)
-    return f"❌ {failed}" if failed else (f"Sent the letter to {me} only. Nobody else got anything and no account "
-                                         "was touched; /hr terminate yes sends it and turns the account off.")
+    letters = saved["letters"]
+    failed = [f for one in letters if (f := _term_mail(ctx, token, one, (one["leaver"]["name"], me), test=True))]
+    return "\n".join([f"Sent {len(letters) - len(failed)} letter(s) to {me} only. Nobody else got anything and no "
+                      "account was touched; /hr terminate yes sends them and turns the accounts off.",
+                      *(f"❌ {f}" for f in failed)])
 
 
 def _term_yes(ctx: Context, _arg: str) -> str:
@@ -1124,25 +1153,33 @@ def _term_yes(ctx: Context, _arg: str) -> str:
     if saved is None:
         return f"No termination letter is waiting (one expires after {ctx.settings.preview_minutes} min)."
     _term_path(ctx).unlink()  # before sending: a second yes can never mail twice
-    p, acc = saved["leaver"], saved.get("account")
-    failed = _term_mail(ctx, _token(ctx), saved, (p["name"], p["email"]))
-    if failed:
-        return (f"❌ The letter to {p['email']} was not sent: {failed}\nNo account was touched. Make it again "
-                "with /hr terminate.")
+    token, admin = _token(ctx), ""
     sender = f" from {ctx.settings.mailbox}" if ctx.settings.mailbox else ""
-    out = [f"✅ Termination letter sent to {p['email']}{sender}."]
-    if acc and acc["enabled"] == "yes":
-        try:
-            graph.disable_account(ctx.http, _admin_token(ctx), acc["id"])
-            out.append(f"✅ Microsoft 365: {acc['email']} turned off (sign-in blocked, every session ended; "
-                       "the mailbox is kept).")
-        except OutreachError as exc:
-            out.append(f"❌ Microsoft 365: {acc['email']} is still on: {exc}. Turn it off at {ADMIN_CENTRE}")
-    elif acc:
-        out.append(f"Microsoft 365: {acc['email']} was already off.")
-    else:
-        out.append(f"⚠️ Microsoft 365 not touched: {saved['account_note']}")
-    out.append("👉 " + _slack_line(ctx, p["name"], (acc or {}).get("email") or p.get("work", "")))
+    out, slack = [], []
+    for one in saved["letters"]:
+        p, acc = one["leaver"], one.get("account")
+        failed = _term_mail(ctx, token, one, (p["name"], p["email"]))
+        if failed:
+            out.append(f"❌ Not sent: {failed}. Their account was not touched; make it again with /hr terminate.")
+            continue
+        out.append(f"✅ {p['name']}: letter sent to {p['email']}{sender}.")
+        slack.append(f"{p['name']}" + (f" ({(acc or {}).get('email') or p.get('work')})"
+                                        if (acc or {}).get("email") or p.get("work") else ""))
+        if acc and acc["enabled"] == "yes":
+            try:
+                admin = admin or _admin_token(ctx)
+                graph.disable_account(ctx.http, admin, acc["id"])
+                out.append(f"   ✅ Microsoft 365: {acc['email']} turned off (sign-in blocked, every session ended; "
+                           "the mailbox is kept).")
+            except OutreachError as exc:
+                out.append(f"   ❌ Microsoft 365: {acc['email']} is still on: {exc}. Turn it off at {ADMIN_CENTRE}")
+        elif acc:
+            out.append(f"   Microsoft 365: {acc['email']} was already off.")
+        else:
+            out.append(f"   ⚠️ Microsoft 365 not touched: {one['account_note']}")
+    if slack:
+        where = ctx.settings.slack_admin_url or "Slack → your workspace name → Tools & settings → Manage members"
+        out.append(f"👉 Slack: deactivate {', '.join(slack)} yourself: {where} → ⋯ → Deactivate account.")
     return "\n".join(out)
 
 
@@ -1152,11 +1189,11 @@ def _term_no(ctx: Context, _arg: str) -> str:
         saved = json.loads(path.read_text(encoding="utf-8"))
         path.unlink()
         register = certificate.Register(ctx.paths.home)
-        back = register.give_back([saved["ref"]]) if saved.get("ref") else []
+        back = register.give_back([one["ref"] for one in saved.get("letters", [])])
         register.save()
         store.push_file(ctx, certificate.FILE)
-        note = f" Ref.No {back[0]} given back." if back else ""
-        return ("Dropped. Nothing was sent and no account was touched (the PDF stays in "
+        note = f" Numbers given back: {', '.join(back)}." if back else ""
+        return ("Dropped. Nothing was sent and no account was touched (the PDFs stay in "
                 "$HERMES_HOME/hr/terminations/)." + note)
     return "Dropped the expired termination letter from the recap." if expiry.clear(path) else "Nothing was waiting."
 

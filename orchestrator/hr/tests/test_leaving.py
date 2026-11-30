@@ -146,7 +146,7 @@ class Flows(unittest.TestCase):
         self.assertIn("to me@co.com only", self.hr("terminate test"))
         self.assertEqual((self.turned_off(), "ccRecipients" in self.mails[0]), (0, False))
         done = self.hr("terminate yes")
-        self.assertIn("✅ Termination letter sent to rahul@gmail.com from hr@co.com", done)
+        self.assertIn("✅ Rahul Sharma: letter sent to rahul@gmail.com from hr@co.com", done)
         self.assertIn("✅ Microsoft 365: rahul@co.com turned off", done)
         self.assertIn("Slack: deactivate Rahul Sharma (rahul@co.com)", done)
         mail = self.mails[1]
@@ -162,12 +162,12 @@ class Flows(unittest.TestCase):
     def test_a_failed_send_touches_no_account_and_no_drops_it(self):
         self.hr("terminate Rahul Sharma, 15/12/2026, rahul@gmail.com")
         self.http.on("POST", GRAPH + "/me/sendMail", http_error(500))
-        self.assertIn("No account was touched", self.hr("terminate yes"))
+        self.assertIn("Their account was not touched", self.hr("terminate yes"))
         self.assertEqual(self.turned_off(), 0)
         self.assertIn("HR/2026/11/0002", self.hr("terminate Rahul Sharma, 15/12/2026, rahul@gmail.com"))
         dropped = self.hr("terminate no")
         self.assertIn("no account was touched", dropped)
-        self.assertIn("Ref.No HR/2026/11/0002 given back", dropped)
+        self.assertIn("Numbers given back: HR/2026/11/0002", dropped)
         self.assertEqual(self.turned_off(), 0)
         self.assertIn("number 0002", self.hr("certificate next"))
 
@@ -179,6 +179,34 @@ class Flows(unittest.TestCase):
         self.http.on("GET", GRAPH + "/users?", http_error(403))
         shown = self.hr("terminate Rahul Sharma, 15/12/2026, rahul@gmail.com")
         self.assertIn("auth microsoft-admin", shown)
+        self.assertEqual(self.turned_off(), 0)
+
+    def test_several_people_each_letter_then_only_that_account(self):
+        priya = {**RAHUL, "id": "u2", "displayName": "Priya Das", "mail": "priya@co.com",
+                 "userPrincipalName": "priya@co.com", "jobTitle": ""}
+        self.http.on("GET", GRAPH + "/users?", lambda c: {"value": [priya if "priya" in c.url.lower() else RAHUL]})
+        self.http.on("PATCH", GRAPH + "/users/u2", b"")
+        self.http.on("POST", GRAPH + "/users/u2/revokeSignInSessions", {"value": True})
+        self.http.on("POST", GRAPH + "/me/sendMail", lambda c: (
+            self.mails.append(c.json_body["message"]) or {}) if "priya" not in str(c.json_body) else
+            http_error(500)(c))
+        shown = self.hr("terminate Rahul Sharma, 15/12/2026, rahul@gmail.com\n"
+                        "Priya Das, 20/12/2026, priya@gmail.com, priya@co.com")
+        self.assertIn("**2 termination letters**", shown)
+        self.assertIn("Ref.No HR/2026/11/0001", shown)
+        self.assertIn("Ref.No HR/2026/11/0002", shown)
+        done = self.hr("terminate yes")
+        self.assertIn("✅ Rahul Sharma: letter sent", done)
+        self.assertIn("❌ Not sent: Priya Das", done)
+        self.assertEqual([c.url.rsplit("/", 1)[-1] for c in self.http.calls if c.method == "PATCH"], ["u1"])
+        self.assertIn("Slack: deactivate Rahul Sharma (rahul@co.com) yourself", done)
+        self.assertNotIn("Priya Das (", done.split("Slack:")[1])
+
+    def test_one_account_for_two_people_or_a_shared_mail_makes_nothing(self):
+        self.assertIn("rahul@co.com would be turned off for more than one person",
+                      self.hr("terminate Rahul Sharma, 15/12/2026, a@gmail.com\nRahul Sharma2, 15/12/2026, b@gmail.com"))
+        self.assertIn("share 'a@gmail.com'",
+                      self.hr("terminate Rahul Sharma, 15/12/2026, a@gmail.com\nPriya Das, 15/12/2026, a@gmail.com"))
         self.assertEqual(self.turned_off(), 0)
 
     def test_certificate_comes_with_the_relieving_letter_in_one_mail(self):
