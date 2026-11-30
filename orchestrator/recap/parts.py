@@ -113,6 +113,8 @@ def pending_files(home: Path) -> list[Pending]:
                 _still_unanswered(home), ("hr", "reply show")),
         Pending(home / "hr" / "offer.json", "Offer letter", "/hr offer show", "/hr offer no", hr_minutes,
                 _files_exist, ("hr", "offer show")),
+        Pending(home / "hr" / "terminate.json", "Termination letter", "/hr terminate show", "/hr terminate no",
+                hr_minutes, _files_exist, ("hr", "terminate show")),
         Pending(brief / "outreach" / "pending-slack.json", "Slack messages", "/slack show", "/slack no", out_minutes,
                 _times_ahead, ("slack", "show")),
         Pending(brief / "outreach" / "pending-meet.json", "Meetings", "/meet show", "/meet no", out_minutes,

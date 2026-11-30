@@ -101,18 +101,21 @@ def google_scoped(http: Http, secrets: Secrets, scope: str, ask: Callable[[str],
 
 
 def microsoft(http: Http, secrets: Secrets, ask: Callable[[str], str] = input,
-              say: Callable[[str], None] = print) -> None:
+              say: Callable[[str], None] = print, admin: bool = False) -> None:
+    """The Outlook login. ``admin``: also the admin permissions /hr terminate uses to turn off a leaver's
+    account (only a Microsoft 365 admin can give them; one consent, then the same login has them)."""
     client_id, tenant = secrets.get("MS_CLIENT_ID"), secrets.get("MS_TENANT_ID") or "organizations"
     if not client_id:
         raise SystemExit("Put MS_CLIENT_ID (and MS_TENANT_ID) in $HERMES_HOME/.env first.")
     base = outlook.LOGIN.format(tenant=tenant)
     verifier, challenge = _pkce()
+    scopes = outlook.LOGIN_SCOPES + (" " + outlook.ADMIN_SCOPES.removeprefix("offline_access ") if admin else "")
     params = {"client_id": client_id, "redirect_uri": REDIRECT, "response_type": "code", "response_mode": "query",
-              "scope": outlook.LOGIN_SCOPES, "prompt": "select_account", "code_challenge": challenge,
+              "scope": scopes, "prompt": "consent" if admin else "select_account", "code_challenge": challenge,
               "code_challenge_method": "S256"}
     code = _paste_back(base + "/authorize?" + urllib.parse.urlencode(params), "Microsoft", ask, say)
     form = {"client_id": client_id, "grant_type": "authorization_code", "code": code, "code_verifier": verifier,
-            "redirect_uri": REDIRECT, "scope": outlook.LOGIN_SCOPES}
+            "redirect_uri": REDIRECT, "scope": scopes}
     data = _exchange(http, base + "/token", form, "Microsoft")
     secrets.save_token("microsoft", {"refresh_token": data["refresh_token"], "saved_at": time.time()})
-    say("Outlook login saved.")
+    say("Outlook login saved" + (", with the admin permissions for /hr terminate." if admin else "."))

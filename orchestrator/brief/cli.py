@@ -161,7 +161,7 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--dry-run", action="store_true", help="do not save or mark anything as seen")
     sub.add_parser("models", help="list the Gemini models your key can call")
     auth_p = sub.add_parser("auth", help="one-time login")
-    auth_p.add_argument("service", choices=["google", "microsoft"])
+    auth_p.add_argument("service", choices=["google", "microsoft", "microsoft-admin"])
     auth_p.add_argument("--account", default="main", help="google only: your label for this Gmail account")
     chat = sub.add_parser("chat", help="the same commands as /brief in Telegram")
     chat.add_argument("words", nargs="*")
@@ -175,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.service == "google":
             auth.google(ctx.http, ctx.secrets(), account=args.account)
         else:
-            auth.microsoft(ctx.http, ctx.secrets())
+            auth.microsoft(ctx.http, ctx.secrets(), admin=args.service == "microsoft-admin")
         return 0
     print(handle_chat_command(" ".join(args.words), ctx.state_dir))
     return 0
