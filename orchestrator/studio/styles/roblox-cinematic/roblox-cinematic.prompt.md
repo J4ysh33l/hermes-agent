@@ -1,4 +1,4 @@
-# Roblox-style 3D story shorts: the replica prompt
+# Style `roblox-cinematic`: Roblox-look 3D story shorts, the replica prompt
 
 Two reference shorts, both 720×1280, 30 fps, 9:16, one continuous voice-over, no on-screen host:
 
@@ -7,8 +7,8 @@ Two reference shorts, both 720×1280, 30 fps, 9:16, one continuous voice-over, n
 | **A** | "The Rich Live Above the Clouds, Part 1" | 1:59.7 | Wealth = altitude. A poor boy at ground level is handed a golden mansion that fell from the sky; the last owner "was pushed". |
 | **B** | "Want to make AI Roblox videos like this?" (giant immortal snail city) | 2:35.8 | A town on trucks flees an immortal snail for 100 years; the mayor's secret deal is the reason. |
 
-Files in `reference/`: the 10 contact sheets (one frame every 2 s, timestamp in yellow, the burned-in caption
-visible) and both word-for-word transcripts. **Look at the sheets together with this prompt**: the prompt says what
+Files in `reference-images/`: `contact-sheets/` (10 sheets, one frame every 2 s, timestamp in yellow, the burned-in caption
+visible), `frames-A-rich-above-clouds/` and `frames-B-snail-city/` (full-size key frames every 4 s, named by second, e.g. `A_t032s.jpg`) and `transcripts/` (both word-for-word). **Look at the sheets together with this prompt**: the prompt says what
 to build, the sheets are the ground truth for how it looks.
 
 > What this analysis is and is not. Every 2nd second of both videos was looked at (60 + 78 frames), the captions
@@ -411,7 +411,7 @@ home-base return, caption position). Fix any failed row before answering.
 - [ ] Loudness -14 LUFS ±1, no clipping, no dead air (`qc.py`).
 
 ## 9. What to check next
-1. Look at the 10 sheets next to §4/§5, and correct any shot I got wrong (I could only see every 2nd second).
+1. Look at the sheets and key frames next to §4/§5, and correct any shot I got wrong (I could only see every 2nd second).
 2. Decide the engine: `@remotion/three` inside this studio (recommended; reuses captions, voice, QC), or a
    standalone three.js + Playwright frame-capture renderer.
 3. Give me the real music/SFX reference if you want that matched too; only the voice was analysed.
