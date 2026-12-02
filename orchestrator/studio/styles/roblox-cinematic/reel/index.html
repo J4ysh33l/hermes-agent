@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>The Eye reel</title>
+<style>
+  @font-face { font-family: "Fredoka"; font-weight: 700; src: url("./node_modules/@fontsource/fredoka/files/fredoka-latin-700-normal.woff2") format("woff2"); }
+  html, body { margin: 0; background: #111; }
+  #out { display: block; height: 100vh; margin: 0 auto; }
+  #gl { display: none; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./node_modules/three/build/three.module.js",
+  "three/addons/": "./node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="out" width="1080" height="1920"></canvas>
+<script type="module" src="./scene.js"></script>
+</body>
+</html>
