@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 V=$1 OUT=$2 D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$V")
-S=audio/sfx; R=48000
+S=audio/sfx; R=48000; mkdir -p $S
 ff() { ffmpeg -v error -y "$@"; }
 # drone: detuned low fifths, slow pulse, cuts dead at the last word ("me", 29.52 s)
 ff -f lavfi -i "aevalsrc='0.30*sin(2*PI*55*t)*(0.65+0.35*sin(2*PI*0.23*t))+0.22*sin(2*PI*82.41*t+0.4*sin(2*PI*0.11*t))+0.10*sin(2*PI*110.6*t)*(0.5+0.5*sin(2*PI*0.5*t))+0.05*sin(2*PI*164.8*t)|0.30*sin(2*PI*55.3*t)*(0.65+0.35*sin(2*PI*0.21*t))+0.22*sin(2*PI*82.2*t)+0.10*sin(2*PI*110*t)*(0.5+0.5*cos(2*PI*0.5*t))+0.05*sin(2*PI*165.2*t):s=$R:d=29.52'" \

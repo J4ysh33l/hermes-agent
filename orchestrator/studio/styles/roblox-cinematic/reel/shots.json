@@ -1,79 +1,175 @@
 {
+ "title": "The Eye",
+ "world": {
+  "type": "stiltTown",
+  "seed": 4242
+ },
+ "cast": {
+  "kid": {
+   "preset": "heroKid",
+   "backpack": true
+  },
+  "man": {
+   "preset": "townsman"
+  },
+  "dog": {
+   "type": "dog"
+  },
+  "plazaFolk": {
+   "type": "crowd",
+   "seed": 5,
+   "count": 46,
+   "box": [
+    -46,
+    46,
+    142,
+    190
+   ],
+   "face": "worried",
+   "heads": "down",
+   "jitter": 0.6
+  },
+  "holeCrowd": {
+   "type": "crowd",
+   "seed": 8,
+   "count": 60,
+   "center": [
+    -18,
+    0.3,
+    127
+   ],
+   "r": [
+    15.5,
+    26
+   ],
+   "look": [
+    -18,
+    0,
+    127
+   ],
+   "face": "shocked",
+   "heads": "down",
+   "jitter": 0.8
+  }
+ },
+ "giants": {
+  "eye": {
+   "type": "eye",
+   "pos": [
+    0,
+    300,
+    -520
+   ],
+   "radius": 72
+  }
+ },
+ "emphasis": [
+  "nobody",
+  "up",
+  "300",
+  "giant",
+  "eye",
+  "watching",
+  "roofs",
+  "ground",
+  "hats",
+  "one",
+  "hole",
+  "asleep",
+  "looked",
+  "winked",
+  "me",
+  "ever"
+ ],
  "tail": 0,
  "shots": [
   {
-   "name": "AERIAL_DRIFT poster: roofed town under the eye",
+   "name": "poster: roofed town under the eye",
+   "move": "AERIAL_DRIFT",
    "cut": null,
    "from": [
-    62,
-    150,
-    270
+    66,
+    108,
+    262
    ],
    "to": [
-    48,
-    128,
-    225
+    50,
+    92,
+    214
    ],
    "look": [
     0,
-    95,
-    -200
+    118,
+    -300
    ],
-   "fov": 55,
-   "gaze": [
-    0,
-    0,
-    60
-   ],
-   "shadow": 220
+   "fov": 58,
+   "giants": {
+    "eye": {
+     "gaze": [
+      0,
+      0,
+      60
+     ]
+    }
+   },
+   "shadow": 230
   },
   {
-   "name": "PUSH_IN street level, heads down",
+   "name": "street level, heads down",
+   "move": "PUSH_IN",
    "cut": "nobody",
    "from": [
-    4.8,
-    2.2,
-    42
+    4.2,
+    2.0,
+    46
    ],
    "to": [
-    4.6,
-    2.5,
-    31
+    4.0,
+    2.3,
+    34
    ],
    "look": [
-    1,
-    4,
+    0.5,
+    4.2,
     -20
    ],
-   "fov": 55,
-   "shadow": 60
+   "fov": 56,
+   "shadow": 50
   },
   {
-   "name": "PUSH_IN kid head bowed",
+   "name": "kid, head bowed",
+   "move": "PUSH_IN",
    "cut": "Not once",
    "from": [
-    2.9,
+    3.0,
     4.4,
-    7.4
+    7.6
    ],
    "to": [
-    2.6,
+    2.7,
     4.4,
-    6.0
+    6.1
    ],
    "look": [
     2,
     4.3,
     0
    ],
-   "fov": 38,
-   "shadow": 20,
-   "noWalkers": true,
+   "fov": 36,
+   "shadow": 18,
+   "state": {
+    "hideWalkersNear": [
+     2,
+     0,
+     0
+    ],
+    "hideWalkersR": 6
+   },
    "actors": {
     "kid": {
      "pos": [
       2,
-      0,
+      0.2,
       0
      ],
      "rot": 0,
@@ -83,55 +179,67 @@
    }
   },
   {
-   "name": "TOP_DOWN_DESCEND over the roofs",
+   "name": "over the roofs",
+   "move": "TOP_DOWN_DESCEND",
    "cut": "Not ever",
    "from": [
-    14,
-    170,
-    46
+    16,
+    175,
+    50
    ],
    "to": [
-    10,
-    135,
-    36
+    11,
+    138,
+    38
    ],
    "look": [
     0,
     0,
     0
    ],
-   "fov": 55,
-   "shadow": 220
+   "fov": 56,
+   "shadow": 200
   },
   {
-   "name": "CRANE_UP_TILT plaza to the eye",
+   "name": "plaza up to the eye",
+   "move": "CRANE_UP_TILT",
    "cut": "Because",
    "from": [
-    0,
-    3,
-    168
+    2,
+    2.6,
+    192
    ],
    "to": [
-    0,
-    26,
-    178
+    1,
+    22,
+    204
    ],
    "look": [
     0,
     6,
-    100
+    120
    ],
    "lookTo": [
     0,
     300,
     -520
    ],
-   "fov": 60,
-   "gaze": "camera",
-   "shadow": 120
+   "fov": 62,
+   "shadow": 90,
+   "actors": {
+    "plazaFolk": {
+     "heads": "down"
+    }
+   },
+   "giants": {
+    "eye": {
+     "shafts": 0.18
+    }
+   }
   },
   {
-   "name": "PUSH_IN the giant eye",
+   "name": "the giant eye opens",
+   "move": "PUSH_IN",
    "cut": "a giant",
    "from": [
     0,
@@ -149,12 +257,17 @@
     -520
    ],
    "fov": 46,
-   "gaze": "camera",
-   "eyeOpen": 0.35,
+   "giants": {
+    "eye": {
+     "open": 0.35,
+     "shafts": 0.3
+    }
+   },
    "shadow": 200
   },
   {
-   "name": "PUSH_IN extreme close: it watches",
+   "name": "extreme close: it watches",
+   "move": "PUSH_IN",
    "cut": "and it",
    "from": [
     0,
@@ -172,55 +285,62 @@
     -520
    ],
    "fov": 40,
-   "gaze": "camera",
-   "eyeGlow": 1.2,
+   "giants": {
+    "eye": {
+     "glow": 1.2
+    }
+   },
+   "dof": false,
    "shadow": 200
   },
   {
-   "name": "TRACK along the roofed street",
+   "name": "along the roofed street",
+   "move": "TRACK",
    "cut": "Our streets",
    "from": [
-    -4.6,
-    3,
-    62
+    -3.8,
+    3.0,
+    64
    ],
    "to": [
-    -4.6,
-    3.3,
-    42
+    -3.8,
+    3.4,
+    44
    ],
    "look": [
     0,
-    5.5,
+    5.8,
     0
    ],
-   "fov": 55,
-   "shadow": 60
+   "fov": 58,
+   "shadow": 50
   },
   {
    "name": "worm's-eye: windows face the ground",
+   "move": "PUSH_IN",
    "cut": "Our windows",
    "from": [
-    21,
-    0.6,
-    33
+    10.5,
+    0.7,
+    30
    ],
    "to": [
-    20,
-    0.8,
-    29
+    11.5,
+    0.9,
+    27
    ],
    "look": [
     18,
-    7,
+    6.5,
     22
    ],
-   "fov": 62,
+   "fov": 64,
    "shadow": 40,
    "noWalkers": true
   },
   {
-   "name": "ORBIT dog in a tiny top hat",
+   "name": "dog in a tiny top hat",
+   "move": "ORBIT",
    "cut": "Even",
    "from": [
     3.2,
@@ -238,46 +358,53 @@
     -30
    ],
    "fov": 40,
-   "dog": [
-    -2,
-    0,
-    -30
-   ],
-   "dogRot": 0.2,
-   "shadow": 20,
-   "noWalkers": true
+   "shadow": 18,
+   "state": {
+    "hideWalkersNear": [
+     -2,
+     0,
+     -30
+    ],
+    "hideWalkersR": 7
+   },
+   "actors": {
+    "dog": {
+     "pos": [
+      -2,
+      0.2,
+      -30
+     ],
+     "rot": 0.2
+    }
+   }
   },
   {
    "name": "behind the man: he looks up",
+   "move": "PUSH_IN",
    "cut": "Last week",
    "from": [
-    -5.5,
-    1.0,
-    151
+    -7,
+    1.2,
+    174
    ],
    "to": [
-    -6.2,
-    1.3,
-    147.5
+    -7.6,
+    1.5,
+    170.5
    ],
    "look": [
-    -8,
-    11,
-    120
+    -9,
+    14,
+    130
    ],
    "fov": 62,
-   "gaze": [
-    -8,
-    5,
-    138
-   ],
    "shadow": 40,
    "actors": {
     "man": {
      "pos": [
-      -8,
-      0,
-      138
+      -10,
+      0.36,
+      160
      ],
      "rot": 3.14159,
      "head": "level",
@@ -287,73 +414,88 @@
    }
   },
   {
-   "name": "SNAP_ZOOM man's face",
+   "name": "man's face",
+   "move": "SNAP_ZOOM",
    "cut": "one second",
    "from": [
-    -8,
-    2.8,
-    131.5
+    -10,
+    2.9,
+    153.5
    ],
    "to": [
-    -8,
-    2.9,
-    131.8
+    -10,
+    3.0,
+    153.8
    ],
    "look": [
-    -8,
-    5.1,
-    138
+    -10,
+    5.2,
+    160
    ],
    "fov": 42,
    "snap": 30,
-   "gaze": [
-    -8,
-    5,
-    138
-   ],
-   "shadow": 20,
+   "shadow": 18,
+   "dof": {
+    "focus": [
+     -10,
+     5,
+     160
+    ],
+    "aperture": 0.9
+   },
    "actors": {
     "man": {
      "pos": [
-      -8,
-      0,
-      138
+      -10,
+      0.36,
+      160
      ],
      "rot": 3.14159,
-     "head": "up",
+     "head": "upish",
      "face": "shocked"
     }
    }
   },
   {
    "name": "next morning: the empty lot",
+   "move": "PUSH_IN",
    "cut": "The next",
+   "grade": "morning",
    "from": [
-    0,
-    4,
-    152
+    10,
+    22,
+    172
    ],
    "to": [
-    -2,
-    4.5,
-    147
+    6,
+    19,
+    163
    ],
    "look": [
     -18,
     0,
     127
    ],
-   "fov": 50,
-   "houseGone": true,
-   "shadow": 50
+   "fov": 52,
+   "shadow": 50,
+   "state": {
+    "houseGone": true
+   },
+   "actors": {
+    "holeCrowd": {
+     "heads": "down"
+    }
+   }
   },
   {
-   "name": "TOP_DOWN_DESCEND into the hole",
+   "name": "down into the hole",
+   "move": "TOP_DOWN_DESCEND",
    "cut": "just a",
+   "grade": "morning",
    "from": [
     -14,
-    62,
-    136
+    64,
+    137
    ],
    "to": [
     -16,
@@ -362,66 +504,87 @@
    ],
    "look": [
     -18,
-    0,
+    -4,
     127
    ],
    "fov": 50,
-   "houseGone": true,
-   "shadow": 50
+   "shadow": 50,
+   "state": {
+    "houseGone": true
+   },
+   "actors": {
+    "holeCrowd": {
+     "heads": "down"
+    }
+   }
   },
   {
-   "name": "dusk: the eye asleep",
+   "name": "dusk: the eye asleep over the town",
+   "move": "PUSH_IN",
    "cut": "Everyone",
+   "grade": "dusk",
    "from": [
-    45,
-    205,
-    -190
+    34,
+    30,
+    128
    ],
    "to": [
-    30,
-    212,
-    -255
+    28,
+    33,
+    104
    ],
    "look": [
     0,
-    300,
-    -520
+    110,
+    -420
    ],
-   "fov": 50,
-   "grade": "dusk",
-   "eyeClosed": true,
-   "houseGone": true,
-   "shadow": 200
+   "fov": 56,
+   "shadow": 160,
+   "state": {
+    "houseGone": true
+   },
+   "giants": {
+    "eye": {
+     "closed": true
+    }
+   }
   },
   {
    "name": "sunset: I looked up",
+   "move": "PUSH_IN",
    "cut": "But yesterday",
+   "grade": "sunset",
    "from": [
-    1.4,
-    0.8,
-    171
-   ],
-   "to": [
-    1.2,
-    1.0,
+    -10,
+    0.9,
     168
    ],
+   "to": [
+    -10,
+    1.0,
+    166.5
+   ],
    "look": [
-    0,
-    28,
-    60
+    -6,
+    5.2,
+    146
    ],
    "fov": 62,
-   "grade": "sunset",
-   "eyeClosed": true,
-   "houseGone": true,
-   "noWalkers": true,
    "shadow": 40,
+   "noWalkers": true,
+   "state": {
+    "houseGone": true
+   },
+   "giants": {
+    "eye": {
+     "closed": true
+    }
+   },
    "actors": {
     "kid": {
      "pos": [
-      0,
-      0,
+      -7,
+      0.36,
       156
      ],
      "rot": 3.14159,
@@ -434,7 +597,9 @@
   },
   {
    "name": "the wink",
+   "move": "PUSH_IN",
    "cut": "And it",
+   "grade": "sunset",
    "from": [
     0,
     268,
@@ -451,53 +616,62 @@
     -520
    ],
    "fov": 40,
-   "grade": "sunset",
-   "gaze": "camera",
-   "eyeGlow": 1.6,
-   "wink": [
-    0.3,
-    0.45,
-    0.58,
-    0.8
-   ],
-   "houseGone": true,
+   "dof": false,
+   "giants": {
+    "eye": {
+     "glow": 1.6,
+     "wink": [
+      0.3,
+      0.45,
+      0.58,
+      0.8
+     ]
+    }
+   },
+   "state": {
+    "houseGone": true
+   },
    "shadow": 200
   },
   {
-   "name": "SNAP_ZOOM kid shocked",
+   "name": "kid shocked",
+   "move": "SNAP_ZOOM",
    "cut": "me",
+   "grade": "sunset",
    "from": [
-    0,
+    -7,
     4.4,
     149.2
    ],
    "to": [
-    0,
+    -7,
     4.4,
     149.4
    ],
    "look": [
-    0,
+    -7,
     5.3,
     156
    ],
    "fov": 40,
    "snap": 24,
    "shake": 0.08,
-   "grade": "sunset",
-   "houseGone": true,
+   "shadow": 18,
    "noWalkers": true,
-   "shadow": 20,
+   "state": {
+    "houseGone": true
+   },
    "actors": {
     "kid": {
      "pos": [
-      0,
-      0,
+      -7,
+      0.36,
       156
      ],
      "rot": 3.14159,
-     "head": "up",
-     "face": "shocked"
+     "head": "upish",
+     "face": "shocked",
+     "pose": "shrug"
     }
    }
   }

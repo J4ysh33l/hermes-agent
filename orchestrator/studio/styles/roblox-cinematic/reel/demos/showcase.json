@@ -1,0 +1,940 @@
+{
+ "title": "Library showcase: every world, giant, vehicle, preset, face and grade",
+ "captions": false,
+ "duration": 40,
+ "worlds": {
+  "road": {
+   "type": "highway",
+   "seed": 12
+  },
+  "towers": {
+   "type": "skyTowers",
+   "seed": 31
+  },
+  "square": {
+   "type": "plaza",
+   "seed": 8
+  },
+  "office": {
+   "type": "interior",
+   "room": "office"
+  },
+  "bus": {
+   "type": "interior",
+   "room": "bus"
+  },
+  "bedroom": {
+   "type": "interior",
+   "room": "bedroom"
+  }
+ },
+ "cast": {
+  "kid": {
+   "preset": "heroKid",
+   "backpack": true
+  },
+  "poor": {
+   "preset": "poorKid"
+  },
+  "mayor": {
+   "preset": "mayor"
+  },
+  "rich": {
+   "preset": "richMan"
+  },
+  "guard": {
+   "preset": "guard"
+  },
+  "cop": {
+   "preset": "police"
+  },
+  "gran": {
+   "preset": "grandma"
+  },
+  "farmer": {
+   "preset": "farmer"
+  },
+  "star": {
+   "preset": "starKid"
+  },
+  "man": {
+   "preset": "townsman",
+   "phone": true
+  },
+  "crowd": {
+   "type": "crowd",
+   "seed": 3,
+   "count": 260,
+   "center": [
+    0,
+    0.3,
+    0
+   ],
+   "r": [
+    14,
+    46
+   ],
+   "look": [
+    0,
+    0,
+    -30
+   ],
+   "face": "smile"
+  },
+  "dog": {
+   "type": "dog"
+  }
+ },
+ "giants": {
+  "snail": {
+   "type": "snail",
+   "pos": [
+    0,
+    0,
+    250
+   ],
+   "crawl": 7,
+   "world": "road"
+  },
+  "mansion": {
+   "type": "fallingMansion",
+   "pos": [
+    24,
+    0.3,
+    -14
+   ],
+   "from": 420,
+   "world": "square"
+  }
+ },
+ "vehicles": {
+  "chase": {
+   "type": "policeCar",
+   "pos": [
+    -5,
+    0.3,
+    -300
+   ],
+   "rot": 0,
+   "speed": 9,
+   "always": false
+  },
+  "slow": {
+   "type": "car",
+   "pos": [
+    -5,
+    0.3,
+    -315
+   ],
+   "rot": 0,
+   "speed": 9,
+   "color": 10115800,
+   "always": false
+  },
+  "broken": {
+   "type": "pickup",
+   "pos": [
+    18,
+    0.3,
+    -40
+   ],
+   "rot": 0.3,
+   "always": false
+  }
+ },
+ "shots": [
+  {
+   "name": "highway: aerial convoy, snail far behind",
+   "at": 0,
+   "world": "road",
+   "move": "AERIAL_DRIFT",
+   "from": [
+    48,
+    105,
+    150
+   ],
+   "to": [
+    38,
+    88,
+    95
+   ],
+   "look": [
+    0,
+    0,
+    -5
+   ],
+   "fov": 52,
+   "shadow": 160
+  },
+  {
+   "name": "highway: track a house truck",
+   "at": 2,
+   "world": "road",
+   "move": "TRACK_FOLLOW",
+   "follow": "convoy",
+   "from": [
+    -30,
+    5,
+    14
+   ],
+   "to": [
+    -27,
+    5.5,
+    2
+   ],
+   "lookOffset": [
+    -5,
+    8,
+    -3
+   ],
+   "fov": 48,
+   "shadow": 50
+  },
+  {
+   "name": "highway: snail face, extreme low",
+   "at": 4,
+   "world": "road",
+   "move": "TRACK_FOLLOW",
+   "follow": "convoy",
+   "from": [
+    20,
+    2,
+    130
+   ],
+   "to": [
+    16,
+    2.5,
+    150
+   ],
+   "lookOffset": [
+    0,
+    32,
+    190
+   ],
+   "fov": 62,
+   "shadow": 120
+  },
+  {
+   "name": "highway: night snail",
+   "at": 6,
+   "world": "road",
+   "grade": "night",
+   "move": "TRACK_FOLLOW",
+   "follow": "convoy",
+   "from": [
+    -70,
+    12,
+    150
+   ],
+   "to": [
+    -60,
+    14,
+    160
+   ],
+   "lookOffset": [
+    0,
+    30,
+    230
+   ],
+   "fov": 50,
+   "shadow": 160
+  },
+  {
+   "name": "highway: police chase (sunset)",
+   "at": 8,
+   "world": "road",
+   "grade": "sunset",
+   "move": "TRACK_FOLLOW",
+   "follow": "chase",
+   "from": [
+    6,
+    2,
+    -22
+   ],
+   "to": [
+    5,
+    2.4,
+    -16
+   ],
+   "lookOffset": [
+    0,
+    2,
+    8
+   ],
+   "fov": 50,
+   "shadow": 40,
+   "vehicles": {
+    "chase": {},
+    "slow": {}
+   }
+  },
+  {
+   "name": "towers: crane up from the dump",
+   "at": 10,
+   "world": "towers",
+   "move": "CRANE_UP_TILT",
+   "from": [
+    0,
+    2,
+    58
+   ],
+   "to": [
+    0,
+    30,
+    70
+   ],
+   "look": [
+    0,
+    10,
+    0
+   ],
+   "lookTo": [
+    0,
+    160,
+    -260
+   ],
+   "fov": 62,
+   "shadow": 80,
+   "actors": {
+    "poor": {
+     "pos": [
+      0,
+      0.1,
+      48
+     ],
+     "rot": 3.14,
+     "head": "upish",
+     "face": "sad"
+    }
+   }
+  },
+  {
+   "name": "towers: above the clouds (penthouse)",
+   "at": 12,
+   "world": "towers",
+   "move": "PULL_BACK",
+   "from": {
+    "anchor": "penthouse",
+    "offset": [
+     30,
+     14,
+     40
+    ]
+   },
+   "to": {
+    "anchor": "penthouse",
+    "offset": [
+     44,
+     22,
+     60
+    ]
+   },
+   "look": "penthouse",
+   "fov": 50,
+   "shadow": 60,
+   "actors": {
+    "rich": {
+     "pos": {
+      "anchor": "penthouse",
+      "offset": [
+       4,
+       0,
+       6
+      ]
+     },
+     "rot": 0.6,
+     "face": "smug"
+    },
+    "guard": {
+     "pos": {
+      "anchor": "penthouse",
+      "offset": [
+       -6,
+       0,
+       8
+      ]
+     },
+     "rot": 0.4,
+     "face": "angry",
+     "pose": "handsHips"
+    }
+   }
+  },
+  {
+   "name": "towers: dusk, top-down on the dump",
+   "at": 14,
+   "world": "towers",
+   "grade": "dusk",
+   "move": "TOP_DOWN_DESCEND",
+   "from": [
+    5,
+    160,
+    5
+   ],
+   "to": [
+    4,
+    120,
+    4
+   ],
+   "look": [
+    0,
+    0,
+    0
+   ],
+   "fov": 50,
+   "shadow": 90
+  },
+  {
+   "name": "plaza: crowd + mayor on the balcony",
+   "at": 16,
+   "world": "square",
+   "grade": "morning",
+   "move": "CRANE_UP_TILT",
+   "from": [
+    0,
+    3,
+    50
+   ],
+   "to": [
+    0,
+    14,
+    56
+   ],
+   "look": [
+    0,
+    6,
+    0
+   ],
+   "lookTo": "balcony",
+   "fov": 56,
+   "shadow": 90,
+   "actors": {
+    "crowd": {
+     "heads": "upish",
+     "arms": "up"
+    },
+    "mayor": {
+     "pos": "balcony",
+     "rot": 0,
+     "pose": "wave",
+     "face": "grin"
+    },
+    "kid": {
+     "pos": [
+      6,
+      0.3,
+      30
+     ],
+     "rot": 3.14,
+     "pose": "point",
+     "face": "angry"
+    }
+   }
+  },
+  {
+   "name": "plaza: the mansion falls",
+   "at": 18,
+   "world": "square",
+   "move": "PUSH_IN",
+   "from": [
+    -22,
+    4,
+    52
+   ],
+   "to": [
+    -18,
+    6,
+    44
+   ],
+   "look": [
+    24,
+    20,
+    -14
+   ],
+   "fov": 62,
+   "shadow": 140,
+   "shake": 0.4,
+   "giants": {
+    "mansion": {
+     "fall": [
+      0.1,
+      0.6
+     ],
+     "from": 120
+    }
+   },
+   "actors": {
+    "crowd": {
+     "face": "shocked",
+     "arms": "up"
+    }
+   }
+  },
+  {
+   "name": "office: mayor at the desk (interior grade)",
+   "at": 20,
+   "world": "office",
+   "grade": "interior",
+   "move": "PUSH_IN",
+   "from": [
+    0,
+    6,
+    9
+   ],
+   "to": [
+    0,
+    5.6,
+    6.5
+   ],
+   "look": [
+    0,
+    4.5,
+    -4
+   ],
+   "fov": 42,
+   "actors": {
+    "mayor": {
+     "pos": [
+      0,
+      0,
+      -4.6
+     ],
+     "rot": 0,
+     "face": "worried"
+    },
+    "kid": {
+     "pos": [
+      2.6,
+      0,
+      1.5
+     ],
+     "rot": 2.8,
+     "face": "suspicious"
+    }
+   }
+  },
+  {
+   "name": "office: the photo (sepia flashback)",
+   "at": 22,
+   "world": "office",
+   "grade": "sepia_interior",
+   "move": "PUSH_IN",
+   "from": [
+    -2.2,
+    4.0,
+    -0.6
+   ],
+   "to": [
+    -2.2,
+    3.7,
+    -1.6
+   ],
+   "look": [
+    -2.2,
+    3.45,
+    -3.3
+   ],
+   "fov": 40,
+   "dof": {
+    "focus": [
+     -2.2,
+     3.45,
+     -3.3
+    ],
+    "aperture": 0.35
+   }
+  },
+  {
+   "name": "highway: sepia flashback, mayor + snail",
+   "at": 24,
+   "world": "road",
+   "grade": "sepia",
+   "move": "PUSH_IN",
+   "from": [
+    30,
+    4,
+    70
+   ],
+   "to": [
+    28,
+    4.5,
+    60
+   ],
+   "look": [
+    0,
+    20,
+    150
+   ],
+   "fov": 55,
+   "shadow": 120,
+   "state": {
+    "convoyStopped": true
+   },
+   "giants": {
+    "snail": {
+     "pos": [
+      0,
+      0,
+      150
+     ],
+     "crawl": 0
+    }
+   },
+   "actors": {
+    "mayor": {
+     "pos": [
+      10,
+      0.3,
+      120
+     ],
+     "rot": 0.6,
+     "face": "smug"
+    }
+   }
+  },
+  {
+   "name": "bus: panic",
+   "at": 26,
+   "world": "bus",
+   "grade": "interior",
+   "move": "PUSH_IN",
+   "handheld": 0.15,
+   "from": [
+    0,
+    5,
+    13
+   ],
+   "to": [
+    0,
+    4.8,
+    10
+   ],
+   "look": [
+    0,
+    3.5,
+    -10
+   ],
+   "fov": 56,
+   "actors": {
+    "kid": {
+     "pos": [
+      -2,
+      0,
+      3
+     ],
+     "rot": 0,
+     "pose": "flail",
+     "face": "shocked"
+    },
+    "star": {
+     "pos": [
+      2,
+      0,
+      -2
+     ],
+     "rot": 0.3,
+     "pose": "flail",
+     "face": "worried"
+    },
+    "poor": {
+     "pos": [
+      -1.6,
+      0,
+      -6
+     ],
+     "rot": 0,
+     "pose": "armsUp",
+     "face": "shocked"
+    }
+   }
+  },
+  {
+   "name": "bedroom: earthquake (SHAKE)",
+   "at": 28,
+   "world": "bedroom",
+   "grade": "interior",
+   "move": "SHAKE",
+   "shake": 0.35,
+   "shakeHold": 0.05,
+   "from": [
+    5,
+    5,
+    7
+   ],
+   "to": [
+    4.6,
+    4.8,
+    6
+   ],
+   "look": [
+    -3,
+    3.2,
+    -1.5
+   ],
+   "fov": 50,
+   "actors": {
+    "poor": {
+     "pos": [
+      -3,
+      1.2,
+      -1.5
+     ],
+     "rot": 0.6,
+     "pose": "sit",
+     "face": "shocked"
+    }
+   }
+  },
+  {
+   "name": "plaza: cast lineup (presets)",
+   "at": 30,
+   "world": "square",
+   "move": "PUSH_IN",
+   "from": [
+    9,
+    3.4,
+    30
+   ],
+   "to": [
+    8,
+    3.3,
+    27
+   ],
+   "look": [
+    0,
+    3,
+    8
+   ],
+   "fov": 42,
+   "shadow": 30,
+   "actors": {
+    "kid": {
+     "pos": [
+      -5.6,
+      0.3,
+      10.0
+     ],
+     "face": "smile"
+    },
+    "poor": {
+     "pos": [
+      -2.8,
+      0.3,
+      10.0
+     ],
+     "face": "sad"
+    },
+    "mayor": {
+     "pos": [
+      0.0,
+      0.3,
+      10.0
+     ],
+     "face": "smug"
+    },
+    "rich": {
+     "pos": [
+      2.8,
+      0.3,
+      10.0
+     ],
+     "face": "grin"
+    },
+    "guard": {
+     "pos": [
+      5.6,
+      0.3,
+      10.0
+     ],
+     "face": "angry"
+    },
+    "cop": {
+     "pos": [
+      -4.199999999999999,
+      0.3,
+      6.8
+     ],
+     "face": "suspicious"
+    },
+    "gran": {
+     "pos": [
+      -1.4,
+      0.3,
+      6.8
+     ],
+     "face": "eyes_closed"
+    },
+    "farmer": {
+     "pos": [
+      1.4,
+      0.3,
+      6.8
+     ],
+     "face": "neutral"
+    },
+    "star": {
+     "pos": [
+      4.199999999999999,
+      0.3,
+      6.8
+     ],
+     "face": "worried"
+    },
+    "man": {
+     "pos": [
+      7.0,
+      0.3,
+      6.8
+     ],
+     "face": "shocked",
+     "pose": "phone"
+    },
+    "dog": {
+     "pos": [
+      -1.4,
+      0.3,
+      13.5
+     ],
+     "rot": 0
+    }
+   },
+   "dof": false
+  },
+  {
+   "name": "plaza: kid close (DOF), dutch",
+   "at": 32,
+   "world": "square",
+   "move": "DUTCH_HOLD",
+   "roll": 10,
+   "from": [
+    0,
+    4.6,
+    18
+   ],
+   "to": [
+    0,
+    4.5,
+    16.8
+   ],
+   "look": [
+    0,
+    4.4,
+    10
+   ],
+   "fov": 36,
+   "actors": {
+    "kid": {
+     "pos": [
+      0,
+      0.3,
+      10
+     ],
+     "face": "suspicious"
+    }
+   }
+  },
+  {
+   "name": "plaza: orbit the dog",
+   "at": 34,
+   "world": "square",
+   "move": "ORBIT",
+   "target": [
+    0,
+    2.5,
+    10
+   ],
+   "radius": 8,
+   "height": 0.5,
+   "az": [
+    -20,
+    20
+   ],
+   "fov": 40,
+   "actors": {
+    "dog": {
+     "pos": [
+      0,
+      0.3,
+      10
+     ],
+     "rot": 0
+    }
+   }
+  },
+  {
+   "name": "highway: broken pickup, kid hides (sunset)",
+   "at": 36,
+   "world": "road",
+   "grade": "sunset",
+   "move": "PUSH_IN",
+   "from": [
+    34,
+    2,
+    -30
+   ],
+   "to": [
+    30,
+    2.2,
+    -34
+   ],
+   "look": [
+    18,
+    3,
+    -40
+   ],
+   "fov": 50,
+   "state": {
+    "convoyStopped": true
+   },
+   "vehicles": {
+    "broken": {}
+   },
+   "giants": {
+    "snail": {
+     "pos": [
+      0,
+      0,
+      60
+     ],
+     "crawl": 0
+    }
+   },
+   "actors": {
+    "kid": {
+     "pos": [
+      23,
+      0.3,
+      -35.5
+     ],
+     "rot": 1.2,
+     "pose": "hide",
+     "face": "eyes_closed"
+    }
+   }
+  },
+  {
+   "name": "snow grade on the towers",
+   "at": 38,
+   "world": "towers",
+   "grade": "snow",
+   "move": "AERIAL_DRIFT",
+   "from": [
+    200,
+    330,
+    300
+   ],
+   "to": [
+    185,
+    325,
+    270
+   ],
+   "look": [
+    0,
+    340,
+    -150
+   ],
+   "fov": 55,
+   "shadow": 200
+  }
+ ]
+}
