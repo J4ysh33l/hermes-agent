@@ -171,7 +171,10 @@ def speak(http: Http, key: str, settings: Settings, home: Path, text: str, out: 
 
 
 def voice_file(settings: Settings, home: Path) -> Path:
-    return Path(settings.omni_voice) if settings.omni_voice else home / "studio/voices/me.pt"
+    if not settings.omni_voice:
+        return home / "studio/voices/me.pt"
+    own = Path(settings.omni_voice).expanduser()
+    return own if own.is_absolute() else home / "studio" / own  # relative = inside $HERMES_HOME/studio
 
 
 OMNI_HALF = "omnivoice-bf16"  # in the models folder (install.sh --omnivoice)

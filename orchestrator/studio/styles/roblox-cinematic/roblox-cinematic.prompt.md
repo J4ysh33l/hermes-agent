@@ -133,9 +133,9 @@ shake on tense beats, speed ramps (fast in, ease-out). Never a locked-off frame,
 - Diegetic text is separate and in-world: signs ("No. 1", "FLOOR 200"), monitor UI ("SCANNING…",
   "NEW OWNER IDENTIFIED", the dark-red "THE PREVIOUS OWNER DID NOT FALL. WARNING" panel).
 
-### 2.7 Voice and sound *(voice measured; the rest inferred, not analysed)*
-- One narrator, a young male, calm, quick, matter-of-fact, first person ("My best friend lives on floor 200").
-  Emotion by emphasis, not shouting. Quoted speech (robot voice "New owner identified", the driver "The snail is
+### 2.7 Voice and sound *(only the pace and transcript were measured; the voice itself was not listened to, and music/SFX were not analysed)*
+- One narrator, first person, quick and matter-of-fact by the transcript's phrasing (about 2.8 words/s) ("My best friend lives on floor 200").
+  The studio voice for this style is cloned from the reference narrator (profile `roblox-cinematic`, voice file `voices/roblox-cinematic.pt`). Emotion by emphasis, not shouting. Quoted speech (robot voice "New owner identified", the driver "The snail is
   coming!") is read in the same voice, only a little louder or flatter.
 - Ambient/music/SFX are not analysed. Build in: soft low pad or light cinematic bed (-24 LUFS under voice),
   whooshes on hard camera moves, thump on impacts (mansion, snail footstep), sparkle on the key, door/click,

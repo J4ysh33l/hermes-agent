@@ -94,7 +94,7 @@ SCHEMA: dict[str, dict[str, Callable[[str, Any], Any]]] = {
     "captions": {"words": _number(1, 6), "size": _number(48, 140), "upper": _flag, "font": FONT,
                  "stroke": _number(0, 24), "fill": _colour, "outline": _colour},
     "voice": {"engine": _choice("kokoro", "edge", "omnivoice"), "voice_en": _text, "voice_hi": _text,
-              "speed": _number(0.5, 2.0), "pause": _number(0, 1.0)},
+              "speed": _number(0.5, 2.0), "pause": _number(0, 1.0), "omni_voice": _text},
     "writing": {"format": _choice("explainer", "news", "how-it-works", "business-case", "hindi-explainer"),
                 "language": _choice("en", "hi", "hinglish"), "hooks": _texts, "humour": _text, "tone": _text,
                 "avoid": _texts, "examples": _texts, "seconds": _number(10, 180)},

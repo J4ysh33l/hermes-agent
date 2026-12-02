@@ -1,0 +1,50 @@
+# Roblox-style cinematic 3D stories (first-person "In this town..." narration, one new shot every ~2 s).
+# Style bible: styles/roblox-cinematic/roblox-cinematic.prompt.md. The voice is cloned from the reference
+# narrator into its own file, voices/roblox-cinematic.pt (python -m orchestrator.studio clone --name roblox-cinematic ...).
+extends: default
+description: Roblox cinematic. Film-lit blocky 3D, one yellow-green word at a time, calm first-person narrator.
+
+theme:
+  bg: "#0a0d14"
+  glow: "#1b2a3a"
+  accent: "#d9f23a"
+  cool: "#7fd1ff"
+  font: montserrat
+  background: glow
+
+motion:
+  feel: snappy
+  enter: pop
+  exit: cut
+  exit_frames: 2
+  punch: 0.06
+  drift: 0.05
+  transition: cut
+  transition_frames: 3
+
+captions:
+  words: 1
+  size: 96
+  upper: true
+  font: anton
+  stroke: 12
+  fill: "#d9f23a"
+  outline: "#000000"
+
+voice:
+  engine: omnivoice
+  omni_voice: voices/roblox-cinematic.pt   # inside $HERMES_HOME/studio
+  speed: 1.0
+  pause: 0.15
+
+writing:
+  format: explainer
+  language: en
+  hooks: [definition-twist, contrarian]
+  humour: dry, deadpan
+  tone: calm first-person narrator, short concrete sentences, about 2.8 words a second
+  seconds: 45
+
+elements:
+  music_query: ambient cinematic
+  memes: off

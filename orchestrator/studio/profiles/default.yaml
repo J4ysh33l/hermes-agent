@@ -42,6 +42,7 @@ voice:                      # this page's voice (overrides studio: in brief.yaml
   voice_hi: hm_omega
   speed: 1.15               # ~196 words a minute with directions (1.0 measured 167-170 on a 55 s short: too slow)
   pause: 0.10
+  omni_voice: ""            # a cloned voice file for this page (python -m orchestrator.studio clone --name x ...); "" = studio.omni_voice
 
 writing:                    # for script → storyboard
   format: explainer         # explainer | news | how-it-works | business-case | hindi-explainer
