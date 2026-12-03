@@ -15,12 +15,11 @@ from __future__ import annotations
 
 import difflib
 import json
-import re
 from dataclasses import dataclass, field
+from itertools import pairwise
 from pathlib import Path
 
-from .speak import script_lines
-from .words import tokens
+from .script import norm as _norm, script_lines, tokens
 
 MIN_SHOT, MAX_SHOT, RUN, SHARE = 0.5, 6.0, 3, 0.5
 
@@ -32,10 +31,6 @@ class Report:
 
     def text(self) -> str:
         return "\n".join([*(f"error: {e}" for e in self.errors), *(f"warning: {w}" for w in self.warnings)]) or "ok"
-
-
-def _norm(w) -> str:
-    return re.sub(r"[^a-z0-9']", "", str(w).lower())
 
 
 def resolve(words: list[dict], ref, vo: float = 0.0) -> float:
@@ -117,21 +112,45 @@ def _names(rep: Report, vocab: dict, doc: dict) -> None:
             rep.errors.append(f'sfx {n}: "{e["kind"]}" is a one-shot; only {", ".join(vocab["bed"])} take "until"')
 
 
-def check(reel: Path, shots_file: Path | None = None, page: Path | None = None) -> Report:
+def _words(reel: Path, voiced: bool = True) -> list[dict]:
+    words_file = reel / "audio/words.json"
+    words = json.loads(words_file.read_text(encoding="utf-8")) if voiced and words_file.is_file() else []
+    if not words or "line" not in words[0]:  # no voice yet: the script's words, a nominal 0.4 s apart
+        words = [{**t, "t": n * 0.4, "e": n * 0.4 + 0.3} for n, t in enumerate(tokens(script_lines(reel)))]
+    return words
+
+
+def _end(doc: dict, words: list[dict]) -> float:
+    """As the pages: the last word's start + voOffset + 1.1 s + "tail", unless "duration" is given."""
+    vo = float(doc.get("voOffset", 0))
+    return float(doc["duration"]) if "duration" in doc else (words[-1]["t"] + vo + 1.1 + float(doc.get("tail", 0)) if words else 0.0)
+
+
+def timeline(reel: Path, shots_file: Path | None = None) -> list[dict]:
+    """[{shot, name, start, end, said}] in video seconds, for a plan that passed check() (said: the script words
+    spoken while the shot is on screen)."""
+    doc = json.loads((shots_file or reel / "shots.json").read_text(encoding="utf-8"))
+    words, vo = _words(reel), float(doc.get("voOffset", 0))
+    shots = doc.get("shots") or []
+    starts = [(s["at"] if "at" in s else resolve(words, s.get("cut"), vo)) + float(s.get("offset", 0)) for s in shots]
+    ends = [*starts[1:], _end(doc, words)]
+    return [{"shot": n, "name": s.get("name") or s.get("id") or str(n), "start": round(a, 2), "end": round(b, 2),
+             "said": " ".join(w["w"] for w in words if a <= w["t"] + vo < b)}
+            for n, (s, a, b) in enumerate(zip(shots, starts, ends))]
+
+
+def check(reel: Path, shots_file: Path | None = None, page: Path | None = None, voiced: bool = True) -> Report:
     """``reel`` holds script.json, shots.json and audio/ (a style's page dir, or a job's copy); ``page`` is the style's
-    page dir when that differs (its vocab.json)."""
+    page dir when that differs (its vocab.json). ``voiced=False``: the script's words at a nominal 0.4 s, even when
+    audio/words.json exists (it may be an older script's, or being written)."""
     rep = Report()
     doc = json.loads((shots_file or reel / "shots.json").read_text(encoding="utf-8"))
     vocab_file = (page or reel) / "vocab.json"
     if vocab_file.is_file():
         _names(rep, json.loads(vocab_file.read_text(encoding="utf-8")), doc)
-    words_file = reel / "audio/words.json"
-    words = json.loads(words_file.read_text(encoding="utf-8")) if words_file.is_file() else []
-    if not words or "line" not in words[0]:  # no voice yet: the script's words, a nominal 0.4 s apart
-        words = [{**t, "t": n * 0.4, "e": n * 0.4 + 0.3} for n, t in enumerate(tokens(script_lines(reel)))]
+    words = _words(reel, voiced)
     vo = float(doc.get("voOffset", 0))
-    # as the pages: the last word's start + voOffset + 1.1 s + "tail", unless "duration" is given
-    end = float(doc["duration"]) if "duration" in doc else (words[-1]["t"] + vo + 1.1 + float(doc.get("tail", 0)) if words else 0.0)
+    end = _end(doc, words)
 
     def at(ref, what: str) -> float | None:
         try:
@@ -159,7 +178,7 @@ def check(reel: Path, shots_file: Path | None = None, page: Path | None = None) 
         if e.get("swell"):
             at(e["swell"].get("at"), f"sfx {n} ({e.get('kind')}) swell")
     known = [(n, t) for n, t in enumerate(starts) if t is not None]
-    for (a, ta), (b, tb) in zip(known, known[1:]):
+    for (a, ta), (b, tb) in pairwise(known):
         if tb <= ta:
             rep.errors.append(f"shot {b} starts at {tb:.2f} s, not after shot {a} ({ta:.2f} s)")
     for i, (n, t) in enumerate(known):

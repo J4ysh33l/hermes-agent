@@ -35,6 +35,13 @@
                                                                  "tone": "problem"}]},
             {"type": "balance", "say": "...", "left": "Price", "right": "Chaos", "heavy": "right", "strike": "left"},
             {"type": "badge", "say": "...", "icon": "check", "text": "OPD open every day", "badge": "0 days down"},
+            {"type": "chapter", "say": "...", "label": "Part", "number": "2", "title": "The deal"},
+            {"type": "endcard", "say": "...", "text": "Part 2 tomorrow", "sub": "...", "handle": "@page"},
+            {"type": "countdown", "say": "...", "from": 3, "label": "Launch in", "go": "GO"},  # from 1–10, over the scene
+            {"type": "glitch", "say": "...", "text": "SYSTEM ERROR", "sub": "..."},
+            {"type": "typewriter", "say": "...", "title": "The message", "text": "We know what you did."},
+            {"type": "highlight", "say": "...", "text": "It was never about the *money*"},   # starred words swept
+            {"type": "ring", "say": "...", "value": 73, "suffix": "%", "label": "of trains run late"},   # 0–100
             {"type": "custom", "say": "...", "brief": "what is on screen, moment by moment",
              "props": {...}, "full_bleed": false, "component": "coins.tsx",
              "fallback": {"type": "stat", "value": 25, "suffix": "×", "label": "faster"}}]}
@@ -58,6 +65,13 @@ intro sentences). Statement, counter, stack, steps, points, bars, balance and ba
 (the same as /edit's): big type, one idea, parts that build; a struck line or point is crossed out as the
 next one arrives (or at the end); ``*starred*`` words in their text set in the accent colour, in italic.
 Icons: any of the names in icons.py (hospital, wallet, check, cross, chart, users, code, ...).
+
+Kinetic scenes (from reactvideoeditor's remotion-templates): ``chapter`` opens a part ("Part 2"), ``endcard``
+closes the video (the line, a sub line and the page's handle), ``countdown`` counts down over the scene,
+``glitch`` is a jolting RGB-split headline (an error, a hack, a malfunction), ``typewriter`` types a message out
+(a text, a note, a confession), ``highlight`` sweeps a marker over its *starred* words in turn, ``ring`` fills a
+ring to a percentage. Transitions also include ``iris`` (a circle opens), ``clock`` (a clock-hand sweep) and
+``blinds`` (slats open).
 
 ``say`` is the narration for the scene (the scene lasts as long as it takes to say); wrap words in
 ``*asterisks*`` to emphasise them (caption colour + a camera punch-in; the voice never hears the
@@ -89,7 +103,7 @@ ENTERS = ("pop", "rise", "slide", "drop", "zoom", "fade", "mask")
 EXITS = ("lift", "fade", "whip", "zoom", "cut")
 # Scene to scene: the next scene comes in while this one leaves (overlapping); "none" = the scene's own
 # exit, then the next one's entrance; "cut" = a hard cut.
-TRANSITIONS = ("none", "cut", "fade", "push", "whip", "zoom", "flash", "burn")
+TRANSITIONS = ("none", "cut", "fade", "push", "whip", "zoom", "flash", "burn", "iris", "clock", "blinds")
 MOTION = {"enter": ENTERS, "exit": EXITS, "transition": TRANSITIONS}
 
 
@@ -271,6 +285,14 @@ SCHEMA: dict[str, dict[str, Field]] = {
     "balance": {"title": _short(40, False), "left": _short(24), "right": _short(24), "heavy": _choice("right", "left"),
                 "strike": _choice("none", "left", "right")},
     "badge": {"icon": _icon(True), "text": _short(30), "badge": _short(30, False)},
+    # Kinetic scenes (remotion/src/scenes/Kinetic.tsx, from reactvideoeditor's remotion-templates)
+    "chapter": {"label": _short(16, False), "number": _short(4), "title": _short(36)},
+    "endcard": {"text": _short(40), "sub": _short(50, False), "handle": _short(30, False)},
+    "countdown": {"from": _number_or(3), "label": _short(40, False), "go": _short(10, False)},
+    "glitch": {"text": _short(24), "sub": _short(50, False)},
+    "typewriter": {"title": _short(40, False), "text": _short(110)},
+    "highlight": {"text": _short(80)},
+    "ring": {"value": _number, "suffix": _unit("suffix"), "label": _short(40)},
 }
 def _json_object(where: str, value: Any) -> Mapping[str, Any]:
     if value is MISSING:
@@ -335,7 +357,20 @@ def _bars(f: Mapping[str, Any]) -> str:
 
 
 # Checks across a scene's fields, after each field is parsed.
-CHECKS: dict[str, Callable[[Mapping[str, Any]], str]] = {"chart": _chart, "clipping": _clipping, "map": _map, "bars": _bars}
+def _countdown(f: Mapping[str, Any]) -> str:
+    return "" if 1 <= f["from"] <= 10 and f["from"] == int(f["from"]) else "from must be a whole number from 1 to 10"
+
+
+def _ring(f: Mapping[str, Any]) -> str:
+    return "" if 0 <= f["value"] <= 100 else "value is a percentage, 0 to 100"
+
+
+def _highlight(f: Mapping[str, Any]) -> str:
+    return "" if "*" in f["text"] else "star the words to highlight: \"the *one* thing\""
+
+
+CHECKS: dict[str, Callable[[Mapping[str, Any]], str]] = {"chart": _chart, "clipping": _clipping, "map": _map, "bars": _bars,
+                                                         "countdown": _countdown, "ring": _ring, "highlight": _highlight}
 
 
 def files(value: Any) -> list[str]:

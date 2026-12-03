@@ -272,8 +272,9 @@ def evidence(where: str, scene: dict[str, Any], notes: str) -> list[str]:
 # Scenes that look alike on screen: two in a row read as the same picture again (seen 2026-11-26: a
 # statement, then a title, then another heading, in the first 10 s). Other types are their own family.
 LOOKS = {"title": "text card", "statement": "text card", "badge": "text card", "quote": "text card",
-         "bullets": "list", "points": "list", "steps": "list", "stack": "list",
-         "counter": "big number", "stat": "big number"}
+         "chapter": "text card", "endcard": "text card", "glitch": "text card", "typewriter": "text card",
+         "highlight": "text card", "bullets": "list", "points": "list", "steps": "list", "stack": "list",
+         "counter": "big number", "stat": "big number", "ring": "big number", "countdown": "big number"}
 MUSIC_WORDS = (2, 6)  # a mood to search for: "tense ticking electronic"
 
 

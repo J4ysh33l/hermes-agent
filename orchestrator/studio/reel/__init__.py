@@ -8,4 +8,8 @@ Each style's reel folder is its own project: ``script.json`` (the narration, as 
 here: word times by forced alignment). The renderer and the mixer are shared: ``styles/tools/render.mjs``,
 ``stills.mjs``, ``mix.mjs`` and ``timing.js``, with ``three``, ``playwright`` and the caption fonts pinned in
 ``styles/package.json``.
+
+In the queue (``job.py``) a profile with ``render.engine: reel`` gets its script and shots from Claude through the
+handoff repo (at most 3 runs: script + shots, stills critique, fix), and its page renders them from the job's folder
+(``render.mjs --data``). ``check.py`` (standard library only) runs here and, copied, in the handoff repo.
 """

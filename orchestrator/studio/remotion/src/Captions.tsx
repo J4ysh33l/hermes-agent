@@ -1,4 +1,5 @@
 import React from "react";
+import {createTikTokStyleCaptions, type Caption, type TikTokPage} from "@remotion/captions";
 import {AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig} from "remotion";
 import {FEELS} from "./motion";
 import {fitSize} from "./fit";
@@ -72,9 +73,52 @@ export const pageSize = (page: Word[], captions: CaptionStyle) => {
   return Math.max(40, Math.floor(Math.min(captions.size, longest, whole)));
 };
 
+// captions.style "tiktok": remotion's template-tiktok. @remotion/captions groups the words into pages by time
+// (a new page once a page spans TIKTOK_MS), each page springs in (scale 0.8 → 1, up 50 px, 5 frames, damping 200),
+// white uppercase words with a heavy black stroke, the word being said in the accent (the template's green).
+const TIKTOK_MS = 1200;
+export const tiktokPages = (words: Word[]): TikTokPage[] => {
+  const captions: Caption[] = words.map((w, n) => ({text: (n ? " " : "") + w.text, startMs: w.start * 1000,
+    endMs: w.end * 1000, timestampMs: ((w.start + w.end) / 2) * 1000, confidence: null}));
+  return createTikTokStyleCaptions({captions, combineTokensWithinMilliseconds: TIKTOK_MS}).pages;
+};
+
+const TikTok: React.FC<{words: Word[]}> = ({words}) => {
+  const frame = useCurrentFrame();
+  const {fps} = useVideoConfig();
+  const {captions} = useProfile();
+  const theme = useTheme();
+  const ms = (frame / fps) * 1000;
+  const all = React.useMemo(() => tiktokPages(words), [words]);
+  const index = all.findIndex((p, n) => ms >= p.startMs && ms < Math.min(all[n + 1]?.startMs ?? Infinity, p.startMs + TIKTOK_MS + 600));
+  if (index < 0) return null;
+  const page = all[index];
+  const enter = spring({frame: frame - Math.round((page.startMs / 1000) * fps), fps, config: {damping: 200}, durationInFrames: 5});
+  const size = Math.max(40, Math.floor(Math.min(captions.size * 1.3,
+    fitSize(page.text.trim(), captions.size * 1.3, 1080 * 0.9, captions.font, true, 20))));
+  return (
+    <AbsoluteFill style={{justifyContent: "center", alignItems: "center", top: undefined, bottom: SAFE.bottom, height: 150}}>
+      <div style={{fontSize: size, fontFamily: FONTS[captions.font], fontWeight: 900, color: "white",
+        WebkitTextStroke: `20px ${captions.outline}`, paintOrder: "stroke", textTransform: "uppercase",
+        textAlign: "center", lineHeight: 1.1,
+        transform: `scale(${interpolate(enter, [0, 1], [0.8, 1])}) translateY(${interpolate(enter, [0, 1], [50, 0])}px)`}}>
+        {page.tokens.map((tok, n) => {
+          const active = tok.fromMs <= ms && tok.toMs > ms;
+          return <span key={n} style={{display: "inline", whiteSpace: "pre", color: active ? theme.accent : "white"}}>{tok.text}</span>;
+        })}
+      </div>
+    </AbsoluteFill>
+  );
+};
+
 // Hormozi-style captions: big, heavy, outlined. The word being said is in the accent and pops;
-// *emphasised* words stay in the second accent.
+// *emphasised* words stay in the second accent. (captions.style "tiktok": the TikTok template's instead.)
 export const Captions: React.FC<{words: Word[]}> = ({words}) => {
+  const {captions} = useProfile();
+  return captions.style === "tiktok" ? <TikTok words={words} /> : <Hormozi words={words} />;
+};
+
+const Hormozi: React.FC<{words: Word[]}> = ({words}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const {captions, motion} = useProfile();

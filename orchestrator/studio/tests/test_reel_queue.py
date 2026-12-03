@@ -1,0 +1,230 @@
+"""Path 2 in the queue (reel/job.py): a profile with render.engine "reel" is written through the handoff repo in at
+most 3 Claude runs and rendered by its three.js page; voice, words, stills and the render are stand-ins here (the real
+ones: test_reel_timing.py and `reel demo`).
+
+The promises tested: run 1's issue carries the style's bible, catalogue, example, vocabulary and the same checker
+Hermes runs (tools/reel/check.py, copied as it is); a plan the check refuses goes back once as a fix run with the
+errors; a plan that passes is voiced, aligned and its review stills (post off) are committed for run 2, whose prompt
+says what was said under each shot; a "fix" verdict opens run 3 only while runs remain, and a fix that breaks the
+check falls back to the plan that passed; the job then renders in the window with the profile's workers and is
+delivered like any other; never more than 3 runs.
+
+Run: python3 orchestrator/studio/tests/test_reel_queue.py   (or orchestrator/run_checks.sh)
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "orchestrator/brief/tests"))
+sys.path.insert(0, str(Path(__file__).parent))
+
+from fakes import FakeHttp
+from test_queue import DAY, HAS_FFMPEG, NIGHT, TG, Hub, Stand
+
+from orchestrator.studio import chat, queue
+from orchestrator.studio.reel import job as reel_job
+from orchestrator.studio.reel.script import tokens
+
+STYLE = ROOT / "orchestrator/studio/styles/roblox-cinematic/reel"
+SCRIPT = json.loads((STYLE / "script.json").read_text(encoding="utf-8"))
+SHOTS = json.loads((STYLE / "shots.json").read_text(encoding="utf-8"))
+NOTES = "A town where nobody may look up, because a giant eye watches from the sky; one kid looks."
+
+
+class Local:
+    """The reel's slow steps: files appear, calls are recorded."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def voice(self, style, _home, data: Path, out: Path):
+        self.calls.append(f"voice {style}")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes(b"wav")
+        return SimpleNamespace(seconds=40.0)
+
+    def words(self, _home, data: Path) -> list:
+        self.calls.append("words")
+        found = [{**t, "t": n * 0.4, "e": n * 0.4 + 0.3}
+                 for n, t in enumerate(tokens(json.loads((data / "script.json").read_text(encoding="utf-8"))["lines"]))]
+        (data / "audio/words.json").write_text(json.dumps(found), encoding="utf-8")
+        return found
+
+    def stills(self, page: Path, out: Path, data: Path, post: bool) -> Path:
+        self.calls.append(f"stills post={post}")
+        Path(str(out) + ".d").mkdir(parents=True, exist_ok=True)
+        for n in range(2):
+            Path(str(out) + f".d/{n:02d}-shot{n:02d}.jpg").write_bytes(b"jpg")
+        out.write_bytes(b"sheet")
+        return out
+
+    def render(self, page: Path, out: Path, preview: bool, workers: int, data: Path) -> Path:
+        self.calls.append(f"render preview={preview} workers={workers}")
+        out.write_bytes(b"mp4")
+        return out
+
+    def mix(self, page: Path, silent: Path, out: Path, data: Path) -> Path:
+        self.calls.append("mix")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=108x192:d=2", "-f", "lavfi",
+                        "-i", "sine=f=440:d=2", "-shortest", "-pix_fmt", "yuv420p", str(out)], check=True)
+        return out
+
+    def tools(self) -> reel_job.Local:
+        return reel_job.Local(voice=self.voice, words=self.words, stills=self.stills, render=self.render, mix=self.mix)
+
+
+@unittest.skipUnless(HAS_FFMPEG, "ffmpeg makes the stand-in video")
+class ReelQueue(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.env = mock.patch.dict("os.environ", {"HERMES_HOME": str(self.home), "PATH": os.environ["PATH"]}, clear=True)
+        self.env.start()
+        (self.home / "brief").mkdir()
+        (self.home / "studio/profiles").mkdir(parents=True)
+        (self.home / "brief/brief.yaml").write_text(
+            "studio:\n  profile: roblox-cinematic\n  handoff_repo: me/hand\n  research: false\n", encoding="utf-8")
+        (self.home / ".env").write_text("TELEGRAM_BOT_TOKEN=t\nTELEGRAM_HOME_CHANNEL=42\nGOOGLE_CLIENT_ID=c\n"
+                                        "GOOGLE_CLIENT_SECRET=s\nGITHUB_HANDOFF_TOKEN=g\nANTHROPIC_API_KEY=a\n", encoding="utf-8")
+        self.http = FakeHttp()
+        for method in ("sendVideo", "sendPhoto", "sendMessage", "sendDocument"):
+            self.http.on("POST", TG + method, {"ok": True})
+        self.hub = Hub(self.http)
+        self.local = Local()
+        self.stand = Stand()
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+
+    def run_queue(self, at=DAY) -> str:
+        return queue.run(chat.Context(self.home, self.http), at, False,
+                         queue.Tools(video=self.stand.video, cover=self.stand.cover, qc=self.stand.qc,
+                                     verify=self.stand.verify, reel=self.local.tools()))
+
+    def answer(self, number: int, **files) -> None:
+        self.hub.answer(number, {f"{self.folder}/{name}": json.dumps(v) if not isinstance(v, str) else v
+                                 for name, v in files.items()})
+
+    def make(self) -> queue.Job:
+        reply = chat.handle("make " + NOTES, self.home, self.http)
+        self.assertIn("issue #1", reply)  # through the handoff even with an API key: the profile says so
+        job = queue.jobs(self.home)[0]
+        self.folder = f"studio/{job.id}"
+        return job
+
+    def test_three_runs_at_most_a_failed_check_goes_back_once_and_the_reel_renders_and_is_delivered(self):
+        job = self.make()
+        ask = self.hub.issues[1]
+        self.assertEqual(ask["title"], f"studio {job.id}: reel script")
+        self.assertIn("reel run 1 of 3", ask["body"])
+        self.assertIn(NOTES, ask["body"])
+        self.assertIn(f"python3 tools/reel_check.py {self.folder} && git add {self.folder} && git commit", ask["body"])
+        self.assertNotIn("$job", ask["body"])
+        self.assertIn("- move: PUSH_IN, PULL_BACK", ask["body"])  # the vocabulary, from lib/ (vocab.json)
+        reel_dir = ROOT / "orchestrator/studio/reel"
+        self.assertEqual(self.hub.files["tools/reel/check.py"], (reel_dir / "check.py").read_text(encoding="utf-8"))
+        for name in ("style.md", "catalogue.md", "vocab.json", "example/shots.json", "example/script.json"):
+            self.assertIn(f"{self.folder}/{name}", self.hub.files)
+        self.assertEqual(self.run_queue(), "")  # not answered yet
+
+        bad = copy.deepcopy(SHOTS)
+        bad["shots"][2]["move"] = "PUSH_INN"
+        self.answer(1, **{"script.json": SCRIPT, "shots.json": bad})
+        self.run_queue()
+        fix = self.hub.issues[2]
+        self.assertEqual(fix["title"], f"studio {job.id}: reel script fix 1")
+        self.assertIn('move "PUSH_INN" is not in the library (did you mean "PUSH_IN"?)', fix["body"])
+        self.assertEqual(self.local.calls, ["voice roblox-cinematic", "words"])  # recorded while the check ran
+
+        self.answer(2, **{"script.json": SCRIPT, "shots.json": SHOTS})
+        self.run_queue()
+        critique = self.hub.issues[3]
+        self.assertEqual(critique["title"], f"studio {job.id}: reel critique")
+        self.assertIn("stills post=False", self.local.calls)  # review stills: 540×960, no bloom or DOF
+        self.assertIn(f"{self.folder}/stills/00-shot00.jpg", self.hub.files)
+        self.assertIn(f"{self.folder}/critique.md", self.hub.files)
+        self.assertIn('- shot 1 (', critique["body"])
+        self.assertIn('"nobody is allowed to look up."', critique["body"])
+
+        self.answer(3, **{"critique.json": {"verdict": "fix", "shots": [{"shot": 2, "problem": "dark", "fix": "day grade"}]}})
+        self.run_queue()  # runs 1, its fix and the critique: no run left for a fix, so it renders as it is
+        job = queue.load(self.home, job.id)
+        self.assertEqual((job.state, job.data["runs"], len(self.hub.issues)), ("ready", 3, 3))
+
+        said = self.run_queue(NIGHT)
+        self.assertIn("delivered", said)
+        self.assertIn("render preview=False workers=4", self.local.calls)
+        self.assertIn("mix", self.local.calls)
+        job = queue.load(self.home, job.id)
+        self.assertTrue(job.folder.joinpath("cover.png").is_file())
+        report = job.folder.joinpath("report.md").read_text(encoding="utf-8")
+        for step in ("reel script", "reel voice", "reel words", "reel stills", "reel critique", "reel render", "reel mix"):
+            self.assertIn(step, report)
+        self.assertIn("no charge", report)  # handoff runs are your plan's usage
+
+    def test_the_checker_runs_in_the_handoff_repo_as_claude_runs_it(self):
+        job = self.make()
+        bad = copy.deepcopy(SHOTS)
+        bad["shots"][3]["actors"] = {"ghost": {"pose": "dab"}}
+        with tempfile.TemporaryDirectory() as repo:
+            for path, text in {**self.hub.files, f"{self.folder}/script.json": json.dumps(SCRIPT),
+                               f"{self.folder}/shots.json": json.dumps(bad)}.items():
+                Path(repo, path).parent.mkdir(parents=True, exist_ok=True)
+                Path(repo, path).write_text(text, encoding="utf-8")
+            done = subprocess.run([sys.executable, "-I", "tools/reel_check.py", self.folder], cwd=repo,
+                                  capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn('actors "ghost" is not defined at the top level', done.stdout)
+        self.assertIn('pose "dab" is not in the library', done.stdout)
+
+    def test_a_fix_verdict_gets_run_3_and_a_fix_that_breaks_the_check_falls_back(self):
+        job = self.make()
+        self.answer(1, **{"script.json": SCRIPT, "shots.json": SHOTS})
+        self.run_queue()
+        self.answer(2, **{"critique.json": {"verdict": "fix", "shots": [{"shot": 4, "problem": "too dark", "fix": "grade day"}]}})
+        self.run_queue()
+        run3 = self.hub.issues[3]
+        self.assertEqual(run3["title"], f"studio {job.id}: reel fix")
+        self.assertIn("shot 4: too dark → grade day", run3["body"])
+        broken = copy.deepcopy(SHOTS)
+        broken["shots"][4]["grade"] = "daylight"
+        self.answer(3, **{"shots.json": broken})
+        self.run_queue()
+        job = queue.load(self.home, job.id)
+        self.assertEqual(job.state, "ready")
+        self.assertIn("rendering the plan that passed before", job.data["log"][-1])
+        kept = json.loads(job.folder.joinpath("reel/shots.json").read_text(encoding="utf-8"))
+        self.assertEqual(kept, SHOTS)
+
+    def test_a_style_whose_page_takes_no_shot_plan_is_refused_with_the_reason(self):
+        (self.home / "brief/brief.yaml").write_text(
+            "studio:\n  profile: ink-head\n  handoff_repo: me/hand\n  research: false\n", encoding="utf-8")
+        reply = chat.handle("make " + NOTES, self.home, self.http)
+        self.assertIn("draws one fixed story", reply)
+        self.assertEqual(self.hub.issues, {})
+
+    def test_an_ok_verdict_is_ready_after_two_runs(self):
+        job = self.make()
+        self.answer(1, **{"script.json": SCRIPT, "shots.json": SHOTS})
+        self.run_queue()
+        self.answer(2, **{"critique.json": {"verdict": "ok", "shots": []}})
+        self.assertIn("written, renders in", self.run_queue())
+        job = queue.load(self.home, job.id)
+        self.assertEqual((job.state, job.data["runs"], job.data["critique"]), ("ready", 2, "ok"))
+
+
+if __name__ == "__main__":
+    unittest.main()

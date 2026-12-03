@@ -26,6 +26,17 @@ orchestration, and its visual designs. Read at the commits below (shallow clones
 5. **Progress bar and end tag overlays** (OpenMontage `ProgressBar.tsx`, `EndTag.tsx`): Path 1 profile options,
    one sample render each. → `remotion/src`.
 
+### Status (2026-12-03)
+1. Done: `voice_worker.py` per-line cache (300 MB LRU). Real run, ink-head: unchanged script 65 s → 1 s; one line
+   edited 67 s (only that line is spoken; the time is OmniVoice loading its model).
+2. Done: `reel/check.py` (refs, order, lengths, variety, and every name against the style's generated
+   `vocab.json`); the same file runs in the handoff repo as `tools/reel_check.py`.
+3. Already there: `steps.py` writes `steps.jsonl` per job and the `report.md` sent with the video (stage, time,
+   tokens per handoff run). The reel stages (script, voice, words, stills, critique, fix, render, mix) log into it.
+4. Covered without a new checkpoint file: the render's shot cache (`cache/shots/<key>`) and the voice line cache
+   mean a rerun after a crash renders and speaks only what is missing; the job's stage is in `job.json`.
+5. The progress bar was already in Path 1 (`Short.tsx` `Progress`); the end tag is the new `endcard` scene.
+
 Not taken: stock-footage search with "exclude used clips" (short-video-maker, auto-shorts) stays a possible Path 1
 profile option only (G.3); music by mood already exists (`sound.py`); paid TTS/image providers (no new paid
 services).

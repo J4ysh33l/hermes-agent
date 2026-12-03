@@ -12,14 +12,13 @@ the video still comes out, with cuts a little less exact."""
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
 
 from .. import chat, voice
 from .paths import ReelError
-from .speak import script_lines
+from .script import norm as _norm, script_lines, tokens  # tokens: re-exported
 
 WORKER = Path(__file__).with_name("whisper_worker.py")
 
@@ -33,15 +32,6 @@ def whisper(home: Path, mode: str, audio: Path, out: Path, *extra: str) -> list[
     if done.returncode:
         raise ReelError(f"whisper {mode} failed: " + ((done.stderr or "").strip().splitlines() or ["no error text"])[-1])
     return json.loads(out.read_text(encoding="utf-8"))
-
-
-def _norm(w: str) -> str:
-    return re.sub(r"[^a-z0-9']", "", w.lower())
-
-
-def tokens(lines: list[dict]) -> list[dict]:
-    """The script's words in order: [{w, line, i}]."""
-    return [{"w": w, "line": ln["id"], "i": i} for ln in lines for i, w in enumerate(ln["text"].split())]
 
 
 def pair(toks: list[dict], heard: list[dict]) -> list[dict] | None:

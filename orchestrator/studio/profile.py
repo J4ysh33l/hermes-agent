@@ -95,7 +95,7 @@ SCHEMA: dict[str, dict[str, Callable[[str, Any], Any]]] = {
                "step": _choice(0, 12, 15),
                "transition": _choice(*TRANSITIONS), "transition_frames": _number(3, 20)},
     "captions": {"words": _number(1, 6), "size": _number(48, 140), "upper": _flag, "font": FONT,
-                 "stroke": _number(0, 24), "fill": _colour, "outline": _colour},
+                 "stroke": _number(0, 24), "fill": _colour, "outline": _colour, "style": _choice("hermes", "tiktok")},
     "voice": {"engine": _choice("kokoro", "edge", "omnivoice"), "voice_en": _text, "voice_hi": _text,
               "speed": _number(0.5, 2.0), "pause": _number(0, 1.0), "omni_voice": _text},
     "writing": {"format": _choice("explainer", "news", "how-it-works", "business-case", "hindi-explainer"),

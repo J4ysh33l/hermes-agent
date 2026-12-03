@@ -13,21 +13,9 @@ from dataclasses import replace
 from pathlib import Path
 
 from .. import chat, profile, video, voice
-from .paths import ReelError
+from .script import script_lines  # also re-exported: tests and cli use speak.script_lines
 
 PAUSE = 0.12
-
-
-def script_lines(reel: Path) -> list[dict]:
-    """[{id, text}] from <reel>/script.json, checked (ids unique, text not empty)."""
-    f = reel / "script.json"
-    if not f.is_file():
-        raise ReelError(f"{f} is missing")
-    lines = json.loads(f.read_text(encoding="utf-8")).get("lines") or []
-    ids = [ln.get("id") for ln in lines]
-    if not lines or any(not i or not str(ln.get("text", "")).strip() for i, ln in zip(ids, lines)) or len(set(ids)) != len(ids):
-        raise ReelError(f"{f}: every line needs a unique id and some text")
-    return lines
 
 
 def speak(style: str, home: Path, reel: Path, out: Path, speed: float | None = None, pause: float = PAUSE) -> voice.Speech:

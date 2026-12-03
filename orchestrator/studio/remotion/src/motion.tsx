@@ -46,6 +46,7 @@ export const EXITS: Record<Exit, (t: number) => Style> = {
 
 const W = 1080;
 const H = 1920;
+const mask = (image: string): Style => ({maskImage: image, WebkitMaskImage: image});
 const hump = (t: number) => Math.sin(Math.PI * t); // 0 → 1 → 0 across a transition
 
 // `t` runs 0 → 1 (eased) over the overlap: `out` styles the leaving scene, `in` the arriving one (drawn on top).
@@ -61,6 +62,13 @@ export const TRANSITIONS: Record<Exclude<Transition, "none" | "cut">, {out: (t: 
   flash: {out: (t) => ({opacity: t < 0.5 ? 1 : 0}), in: (t) => ({opacity: t < 0.5 ? 0 : 1})},
   burn: {out: (t) => ({opacity: 1 - t, filter: `brightness(${1 + 1.5 * t}) saturate(${1 + t})`}),
     in: (t) => ({opacity: t, filter: `brightness(${2.5 - 1.5 * t})`})},
+  // from reactvideoeditor's remotion-templates (iris-transition, clock-wipe, blinds-transition): the new scene is
+  // revealed through a growing circle, a clock hand's sweep, or ten opening slats; the old one stays put under it
+  iris: {out: (t) => ({filter: `brightness(${1 - 0.4 * t})`}), in: (t) => ({clipPath: `circle(${72 * t}% at 50% 50%)`})},
+  clock: {out: (t) => ({filter: `brightness(${1 - 0.4 * t})`}),
+    in: (t) => mask(`conic-gradient(from 0deg at 50% 50%, #000 ${t * 360}deg, transparent ${t * 360}deg)`)},
+  blinds: {out: (t) => ({filter: `brightness(${1 - 0.4 * t})`}),
+    in: (t) => mask(`repeating-linear-gradient(90deg, #000 0px, #000 ${108 * t}px, transparent ${108 * t}px, transparent 108px)`)},
 };
 
 // Drawn over both scenes during a transition: a white flash, or warm light sweeping across (film burn).

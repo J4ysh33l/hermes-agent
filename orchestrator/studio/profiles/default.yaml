@@ -35,6 +35,8 @@ captions:
   stroke: 14
   fill: "#f5f7fb"           # words not being said
   outline: "#000000"        # outline and shadow
+  style: hermes             # hermes: phrase pages, the word being said pops; tiktok: template-tiktok's look
+                            # (@remotion/captions createTikTokStyleCaptions: pages by time, the said word lit)
 
 voice:                      # this page's voice (overrides studio: in brief.yaml)
   engine: omnivoice         # your cloned voice (studio.omni_voice; install.sh --omnivoice) | kokoro | edge

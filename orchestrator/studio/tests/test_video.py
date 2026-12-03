@@ -27,7 +27,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from orchestrator.studio import cover, profile, settings, storyboard, text, video, voice
+from orchestrator.studio import cover, profile, rules, settings, storyboard, text, video, voice
 
 DEFAULT = profile.load("default", Path("/nowhere"))
 
@@ -110,6 +110,25 @@ class StoryboardTest(unittest.TestCase):
         self.refused({"scenes": [{"type": "timeline", "say": "x.", "events": [{"when": "1", "what": "a", "who": "b"},
                                                                              {"when": "2", "what": "c"}]}]},
                      "unknown key 'who'")
+
+    def test_the_kinetic_scenes_and_the_new_transitions_are_checked(self):
+        board = storyboard.parse({"scenes": [
+            {"type": "chapter", "say": "Part two.", "number": "2", "title": "The deal", "transition": "iris"},
+            {"type": "countdown", "say": "Three, two, one.", "from": 3, "go": "GO", "transition": "clock"},
+            {"type": "glitch", "say": "Error.", "text": "SYSTEM ERROR", "transition": "blinds"},
+            {"type": "typewriter", "say": "A note.", "text": "We know."},
+            {"type": "highlight", "say": "Money.", "text": "It was the *money*"},
+            {"type": "ring", "say": "Most.", "value": 73, "suffix": "%", "label": "late"},
+            {"type": "endcard", "say": "Bye.", "text": "Part 3 tomorrow", "handle": "@page"}]}, self.folder)
+        self.assertEqual([s.type for s in board.scenes][:3], ["chapter", "countdown", "glitch"])
+        self.assertEqual(board.scenes[1].fields["from"], 3)
+        self.assertEqual(board.scenes[0].fields["label"], "")  # drawn as "Part"
+        self.assertEqual([s.transition for s in board.scenes[:3]], ["iris", "clock", "blinds"])
+        self.refused({"scenes": [{"type": "countdown", "say": "x.", "from": 30}]}, "whole number from 1 to 10")
+        self.refused({"scenes": [{"type": "ring", "say": "x.", "value": 140, "label": "l"}]}, "0 to 100")
+        self.refused({"scenes": [{"type": "highlight", "say": "x.", "text": "no stars here"}]}, "star the words")
+        self.assertEqual(rules.look_of("glitch"), rules.look_of("title"))  # two text cards in a row read alike
+        self.assertEqual(rules.look_of("ring"), rules.look_of("stat"))
 
     def test_the_explainer_scenes_of_edit_work_in_a_faceless_short(self):
         board = storyboard.parse({"scenes": [
@@ -358,6 +377,9 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(page.section("theme")["mono"], "jetbrains")  # from default
         self.assertEqual(video.voiced(settings.Settings(), page).speed, 1.1)  # the page's voice is used
         self.assertEqual(page.render_props()["captions"]["font"], "anton")
+        self.assertEqual(page.render_props()["captions"]["style"], "hermes")  # TikTok-style captions are opt-in
+        self.write("tiktok", "captions:\n  style: tiktok\n")
+        self.assertEqual(profile.load("tiktok", self.home).render_props()["captions"]["style"], "tiktok")
 
     def test_the_directors_theme_recolours_one_video_and_keeps_the_rest(self):
         board = storyboard.parse({"title": "T", "theme": {"bg": "#1a0b2e", "panel": "#2b1548", "text": "#fdf4ff",

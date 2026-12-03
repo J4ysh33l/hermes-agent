@@ -1,0 +1,343 @@
+"""Path 2 in the queue: a job whose profile says ``render: {engine: reel}`` is made by the style's three.js page
+(styles/<style>/reel) instead of Remotion. Claude works through the handoff repo, at most RUNS runs per video:
+
+    run 1  reel script    script.json + shots.json, checked by Claude itself with tools/reel_check.py (the same
+                          reel/check.py Hermes runs, with the style's vocab.json), at most 2 fix tries in the run
+    run 2  reel critique  Hermes voices the script, aligns the words and renders review stills (540×960, no bloom or
+                          DOF) into the handoff repo; Claude judges them against the style's critique.md →
+                          critique.json {"verdict": "ok" | "fix", "shots": [{shot, problem, fix}]}
+    run 3  reel fix       only on "fix": shots.json again, the script locked (the voice is already recorded)
+
+Hermes checks every answer again. A failed check costs a fix run while runs remain; after the last run a failing
+fix falls back to the last plan that passed. Then the job is ``ready`` and renders in the window like any other:
+the full 1080×1920 render (the profile's ``render.workers``), the mix (-14 LUFS), the quality check, a cover frame,
+and the same delivery. The job's folder keeps the reel's own files in ``reel/`` (script, shots, audio, cache).
+Every run and every local step is timed in steps.jsonl (steps.py), with the run's tokens from its issue; handoff runs
+are your Claude plan's usage, not billed.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from pathlib import Path
+from string import Template
+from typing import Any
+
+from .. import brief, steps
+from . import check, run, speak, words
+from .paths import STYLES, ReelError, reel_dir
+
+RUNS = 3
+SCRIPT, CRITIQUE, FIX = "reel script", "reel critique", "reel fix"
+STAGES = (SCRIPT, CRITIQUE, FIX)
+HERE = Path(__file__).parent
+CHECKER = '''"""Checks a reel's shots.json against its script.json and the style's vocab.json. Written by Hermes; the rules
+are tools/reel/check.py (Hermes runs the same file).
+
+    python3 tools/reel_check.py studio/<job>
+"""
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from reel.check import check  # noqa: E402
+
+rep = check(Path(sys.argv[1]))
+print(rep.text())
+sys.exit(1 if rep.errors else 0)
+'''
+
+
+@dataclass
+class Local:
+    """The slow local steps (tests replace them)."""
+    voice: Callable[..., Any] = speak.speak            # (style, home, data, out) → voice.Speech
+    words: Callable[..., list] = words.make            # (home, data) → [{w, t, e, line, i}]
+    stills: Callable[..., Path] = run.stills           # (page, out, data=, post=)
+    render: Callable[..., Path] = run.render           # (page, out, preview, workers, data=)
+    mix: Callable[..., Path] = run.mix                 # (page, silent, out, data=)
+    times: dict[str, float] = field(default_factory=dict)
+
+
+def handoff_tools() -> dict[str, str]:
+    """tools/reel_check.py and the modules it runs (standard library only), copied as they are."""
+    files = {"tools/reel_check.py": CHECKER, "tools/reel/__init__.py": ""}
+    files.update({f"tools/reel/{n}": (HERE / n).read_text(encoding="utf-8") for n in ("check.py", "script.py", "paths.py")})
+    return files
+
+
+def _style_files(style: str, job: str) -> dict[str, str]:
+    page = reel_dir(style)
+    folder = STYLES / style
+    files = {f"studio/{job}/style.md": (folder / f"{style}.prompt.md").read_text(encoding="utf-8"),
+             f"studio/{job}/catalogue.md": (page / "README.md").read_text(encoding="utf-8"),
+             f"studio/{job}/example/script.json": (page / "script.json").read_text(encoding="utf-8"),
+             f"studio/{job}/example/shots.json": (page / "shots.json").read_text(encoding="utf-8")}
+    if (page / "vocab.json").is_file():
+        files[f"studio/{job}/vocab.json"] = (page / "vocab.json").read_text(encoding="utf-8")
+    return files
+
+
+def vocab_text(style: str) -> str:
+    f = reel_dir(style) / "vocab.json"
+    if not f.is_file():
+        return "(this style has no vocab.json yet: use only what catalogue.md and the example show)"
+    vocab = json.loads(f.read_text(encoding="utf-8"))
+    return "\n".join(f"- {k}: {', '.join(v)}" for k, v in vocab.items())
+
+
+def shots_prompt(look: Any, notes: str, seconds: float, job: str) -> str:
+    w = look.section("writing")
+    secs = brief.seconds_of(look, seconds)
+    target = brief.target_words(look, secs)
+    return brief._fill("reel-shots", job=job, style=look.name, seconds=round(secs), words=target,
+                       low=round(target * 0.85), high=round(target * 1.1), tone=w["tone"], humour=w["humour"] or "none",
+                       language=brief.LANGUAGES[w["language"]], vocab=vocab_text(look.name), notes=notes.strip(),
+                       hand_in=_hand_in(job))
+
+
+def critique_prompt(look: Any, job: str, said: list[dict]) -> str:
+    refs = list(look.section("render")["references"])
+    return brief._fill("reel-critique", job=job, style=look.name, hand_in=_hand_in(job),
+                       said="\n".join(f"- shot {s['shot']} ({s['start']:.1f}-{s['end']:.1f} s): \"{s['said']}\"" for s in said),
+                       references=(" and the style's reference frames in `studio/" + job + "/references/`" if refs else ""))
+
+
+def fix_prompt(look: Any, job: str, verdict: dict) -> str:
+    fixes = "\n".join(f"- shot {s.get('shot')}: {s.get('problem', '')} → {s.get('fix', '')}" for s in verdict.get("shots") or [])
+    return brief._fill("reel-fix", job=job, style=look.name, fixes=fixes or "- " + str(verdict.get("notes", "")),
+                       hand_in=_hand_in(job))
+
+
+def _hand_in(job: str) -> str:
+    return Template(brief.HAND_IN).substitute(job=job)
+
+
+def data(job_folder: Path) -> Path:
+    return job_folder / "reel"
+
+
+# ---------------------------------------------------------------- the runs
+
+
+def usable(look: Any) -> str:
+    """Why this profile's reel page cannot make a video from notes ("" when it can)."""
+    try:
+        page = reel_dir(look.name)
+    except ReelError as exc:
+        return str(exc)
+    if not (page / "vocab.json").is_file():  # the page builds its shots from data, and says from which names
+        return (f"{look.name}'s page draws one fixed story; it takes no shot plan yet (no vocab.json), so it cannot "
+                "make new videos from notes")
+    return ""
+
+
+def start(job: Any, look: Any, notes: str, issue: Callable[[str, Callable[[Any], int], int], int]) -> None:
+    """Run 1's issue, with the checker, the style's bible, catalogue, example and vocabulary."""
+    if usable(look):
+        raise ReelError(usable(look))
+    data(job.folder).mkdir(exist_ok=True)
+    prompt = shots_prompt(look, notes, job.data["seconds"], job.id)
+    job.data.update(engine="reel", style=look.name, stage=SCRIPT, round=0, runs=1, calls=job.data.get("calls", 0) + 1)
+
+    def send(hand: Any) -> int:
+        for path, text in handoff_tools().items():
+            hand.put(path, text)
+        return hand.send(_style_files(look.name, job.id), f"studio {job.id}: {SCRIPT}", prompt)
+
+    job.data["issue"] = issue(SCRIPT, send, 0)
+    job.log(f"{SCRIPT}: handoff issue #{job.data['issue']} opened (run 1 of {RUNS})")
+
+
+def _ask(job: Any, stage: str, prompt: str, issue: Callable, files: dict[str, str | bytes] | None = None) -> None:
+    if job.data["runs"] >= RUNS:
+        raise ReelError(f"{stage}: no Claude runs left ({RUNS} per video)")
+    job.data.update(stage=stage, runs=job.data["runs"] + 1, calls=job.data.get("calls", 0) + 1)
+    title = f"studio {job.id}: {stage}" + (f" fix {job.data['round']}" if job.data["round"] else "")
+    job.data["issue"] = issue(stage, lambda hand: hand.send(files or {}, title, prompt), job.data["round"])
+    job.log(f"{stage}: handoff issue #{job.data['issue']} opened (run {job.data['runs']} of {RUNS})")
+
+
+def _fetch(hand: Any, job: Any, names: tuple[str, ...]) -> dict[str, str]:
+    got = {}
+    for name in names:
+        text = hand.read(f"studio/{job.id}/{name}")
+        if text is None:
+            raise ReelError(f"Claude handed in no {name} (studio/{job.id}/{name})")
+        got[name] = text
+    return got
+
+
+def _check(job: Any, style: str, voiced: bool = True) -> check.Report:
+    try:
+        return check.check(data(job.folder), page=reel_dir(style), voiced=voiced)
+    except (ValueError, KeyError, TypeError, ReelError) as exc:  # not JSON, or not the shape the checker reads
+        return check.Report(errors=[f"{exc.__class__.__name__}: {exc}"])
+
+
+def _voice(ctx: Any, job: Any, local: Local) -> None:
+    d = data(job.folder)
+    with steps.timed(job.folder, "reel voice", "script.json → audio/vo.wav"):
+        sp = local.voice(job.data["style"], ctx.home, d, d / "audio/vo.wav")
+    with steps.timed(job.folder, "reel words", "forced alignment → audio/words.json"):
+        found = local.words(ctx.home, d)
+    job.data["voice_seconds"] = round(float(getattr(sp, "seconds", 0) or 0), 2)
+    job.data["words"] = len(found)
+
+
+def got_script(ctx: Any, job: Any, hand: Any, look: Any, issue: Callable, local: Local) -> None:
+    """Run 1 answered: check the shots while the voice is recorded (in parallel), then check them again on the real
+    word times, render the review stills and open the critique run."""
+    d = data(job.folder)
+    d.mkdir(exist_ok=True)
+    try:
+        got = _fetch(hand, job, ("script.json", "shots.json"))
+    except ReelError as exc:
+        return _retry(job, look, issue, [str(exc)])
+    (d / "script.json").write_text(got["script.json"], encoding="utf-8")
+    (d / "shots.json").write_text(got["shots.json"], encoding="utf-8")
+    try:
+        job.data["title"] = str(json.loads(got["script.json"]).get("title") or job.data.get("title", "")).strip()
+    except ValueError:
+        pass
+    with ThreadPoolExecutor(1) as pool:
+        # the voice (a minute or more) starts at once; its lines are cached, so a fix run that keeps them is free
+        voiced = pool.submit(_voice, ctx, job, local)
+        rep = _check(job, look.name, voiced=False)  # meanwhile: names, refs and order on the script's words
+        if rep.errors:
+            voiced.result()
+            return _retry(job, look, issue, rep.errors)
+        voiced.result()
+    rep = _check(job, look.name)  # on the real word times: shot lengths
+    if rep.errors:
+        return _retry(job, look, issue, rep.errors)
+    (d / "shots.good.json").write_text(got["shots.json"], encoding="utf-8")  # the plan to fall back on
+    job.log(f"{SCRIPT}: script and shots pass the check" + (f" ({len(rep.warnings)} warning(s))" if rep.warnings else ""))
+    _critique(job, look, issue, local)
+
+
+def _retry(job: Any, look: Any, issue: Callable, problems: list[str]) -> None:
+    """Run 1 failed Hermes' check: a fix run while runs remain (the problems and the previous answer)."""
+    d = data(job.folder)
+    previous = "\n\n".join(f"// {n}\n{(d / n).read_text(encoding='utf-8')}" for n in ("script.json", "shots.json")
+                           if (d / n).is_file()) or "(no readable answer)"
+    if job.data["runs"] >= RUNS - 1:  # the critique needs the last run
+        raise ReelError(f"{SCRIPT}: Claude's shots still fail the check: " + "; ".join(problems[:3]))
+    job.data["round"] += 1
+    prompt = brief.fix(SCRIPT, job.id, shots_prompt(look, job.folder.joinpath("notes.txt").read_text(encoding="utf-8"),
+                                                    job.data["seconds"], job.id), problems[:20], previous)
+    _ask(job, SCRIPT, prompt, issue)
+
+
+def _critique(job: Any, look: Any, issue: Callable, local: Local) -> None:
+    d = data(job.folder)
+    sheet = d / "stills/sheet.jpg"
+    sheet.parent.mkdir(exist_ok=True)
+    with steps.timed(job.folder, "reel stills", "540×960, post off: the middle frame of every shot"):
+        local.stills(reel_dir(job.data["style"]), sheet, data=d, post=False)
+    frames = sorted(Path(str(sheet) + ".d").glob("*.jpg"))
+    files: dict[str, str | bytes] = {f"studio/{job.id}/stills/{f.name}": f.read_bytes() for f in frames}
+    if sheet.is_file():
+        files[f"studio/{job.id}/stills/sheet.jpg"] = sheet.read_bytes()
+    rubric = STYLES.parent / str(look.section("render")["critique"])
+    files[f"studio/{job.id}/critique.md"] = rubric.read_text(encoding="utf-8") if rubric.is_file() else \
+        "(no rubric for this style yet: judge against style.md)"
+    for ref in look.section("render")["references"]:
+        f = STYLES.parent / str(ref)
+        if f.is_file():
+            files[f"studio/{job.id}/references/{f.name}"] = f.read_bytes()
+    job.data["round"] = 0
+    job.log(f"stills: {len(frames)} frame(s) committed to the handoff repo")
+    _ask(job, CRITIQUE, critique_prompt(look, job.id, check.timeline(d)), issue, files)
+
+
+def got_critique(ctx: Any, job: Any, hand: Any, look: Any, issue: Callable, local: Local) -> str:
+    """Run 2 answered: "ok" → ready; "fix" → run 3. Returns the verdict."""
+    try:
+        verdict = json.loads(_fetch(hand, job, ("critique.json",))["critique.json"])
+    except (ReelError, ValueError) as exc:
+        job.log(f"{CRITIQUE}: no readable verdict ({exc}); rendering the plan as it is")
+        verdict = {"verdict": "ok"}
+    data(job.folder).joinpath("critique.json").write_text(json.dumps(verdict, ensure_ascii=False, indent=1), encoding="utf-8")
+    said = str(verdict.get("verdict", "ok")).lower()
+    job.data["critique"] = said
+    if said == "fix" and job.data["runs"] < RUNS:
+        job.log(f"{CRITIQUE}: fix asked for {len(verdict.get('shots') or [])} shot(s)")
+        _ask(job, FIX, fix_prompt(look, job.id, verdict), issue)
+        return said
+    job.log(f"{CRITIQUE}: {said}", "ready")
+    return said
+
+
+def got_fix(ctx: Any, job: Any, hand: Any, look: Any, issue: Callable, local: Local) -> None:
+    """Run 3 answered: the fixed shots if they pass (the script must not change), else the last plan that passed."""
+    d = data(job.folder)
+    try:
+        shots = _fetch(hand, job, ("shots.json",))["shots.json"]
+        script = hand.read(f"studio/{job.id}/script.json")
+    except ReelError as exc:
+        job.log(f"{FIX}: {exc}; rendering the plan that passed before", "ready")
+        return
+    good = (d / "shots.good.json").read_text(encoding="utf-8")
+    (d / "shots.json").write_text(shots, encoding="utf-8")
+    rep = _check(job, look.name)
+    changed = script is not None and not _same(script, d / "script.json")
+    if rep.errors or changed:
+        (d / "shots.json").write_text(good, encoding="utf-8")
+        why = "the script changed" if changed else "; ".join(rep.errors[:3])
+        job.log(f"{FIX}: the fixed shots fail the check ({why}); rendering the plan that passed before", "ready")
+        return
+    (d / "shots.good.json").write_text(shots, encoding="utf-8")
+    job.log(f"{FIX}: fixed shots pass the check", "ready")
+
+
+def _same(text: str, path: Path) -> bool:
+    try:
+        return json.loads(text) == json.loads(path.read_text(encoding="utf-8"))
+    except ValueError:
+        return False
+
+
+STEPS: dict[str, Callable[..., Any]] = {SCRIPT: got_script, CRITIQUE: got_critique, FIX: got_fix}
+
+
+# ---------------------------------------------------------------- render
+
+
+def render(ctx: Any, job: Any, look: Any, local: Local, qc_run: Callable[..., Any]) -> dict[str, Any]:
+    """The full render, the mix, the quality check and a cover frame → the job's outputs (as queue._render's)."""
+    d, page = data(job.folder), reel_dir(job.data["style"])
+    workers = int(look.section("render")["workers"])
+    silent, video_path = d / "silent.mp4", job.folder / "video.mp4"
+    with steps.timed(job.folder, "reel render", f"1080×1920, {workers} workers"):
+        local.render(page, silent, False, workers, data=d)
+    with steps.timed(job.folder, "reel mix", "voice + shots.json's sounds, -14 LUFS"):
+        local.mix(page, silent, video_path, data=d)
+    seconds = _duration(video_path)
+    shots = check.timeline(d)
+    cover = job.folder / "cover.png"
+    at = (shots[0]["start"] + shots[0]["end"]) / 2 if shots else 1.0
+    with steps.timed(job.folder, "cover", f"frame at {at:.2f} s"):
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-ss", f"{at:.3f}", "-i", str(video_path), "-frames:v", "1",
+                        str(cover)], capture_output=True, timeout=120, check=True)
+    with steps.timed(job.folder, "quality check"):
+        report = qc_run(video_path, seconds, 1.0)
+    text = d.joinpath("script.json").read_text(encoding="utf-8")
+    job.folder.joinpath("storyboard.txt").write_text(  # what the delivery message quotes
+        "\n".join(ln["text"] for ln in json.loads(text)["lines"]), encoding="utf-8")
+    job.log(f"reel: {seconds:.1f} s, {len(shots)} shots, critique {job.data.get('critique', '-')}")
+    return {"video": str(video_path), "seconds": seconds, "notes": [], "hooks": {}, "cover": str(cover),
+            "qc": report.summary(), "passed": report.passed}
+
+
+def _duration(video: Path) -> float:
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)],
+                         capture_output=True, text=True, timeout=60, check=False)
+    try:
+        return round(float(out.stdout.strip()), 2)
+    except ValueError:
+        return 0.0
