@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import run, speak, words
+from . import check, run, speak, words
 from .paths import ReelError, home, reel_dir
 
 USAGE = """python -m orchestrator.studio reel <command> <style> [options]
@@ -17,6 +17,7 @@ USAGE = """python -m orchestrator.studio reel <command> <style> [options]
   words <style>                   audio/vo.wav → audio/words.json (aligned to script.json's lines)
   preview <style> [--out F]       540×960 silent render (own cache)       render <style>: full 1080×1920
   stills <style> [--out F]        contact sheet, middle frame of every shot (540×960)
+  check <style> [--shots F]       shots.json against the script: refs, order, lengths, variety (also before renders)
   mix <style> <silent.mp4> [--out F]   voice + shots.json's sounds, -14 LUFS
   segments <audio> <out.json>     Whisper sentences of any recording (e.g. a reference video's narrator)"""
 
@@ -33,6 +34,7 @@ def main(args: list[str]) -> int:
     p.add_argument("--speed", type=float)
     p.add_argument("--workers", type=int, default=3)
     p.add_argument("--full", action="store_true")
+    p.add_argument("--shots", type=Path)
     a = p.parse_args(args)
     hermes = home()
     try:
@@ -51,6 +53,11 @@ def main(args: list[str]) -> int:
         if a.command in ("words", "demo"):
             print(f"{len(words.make(hermes, reel))} words → {reel / 'audio/words.json'}")
             step("words")
+        if a.command in ("check", "preview", "render", "stills", "demo"):
+            rep = check.check(reel, a.shots)
+            print(rep.text(), file=sys.stderr if rep.errors else sys.stdout)
+            if rep.errors:
+                return 1
         if a.command in ("preview", "render", "demo"):
             full = a.command == "render" or (a.command == "demo" and a.full)
             silent = (a.out if a.command != "demo" else None) or reel / ("silent.mp4" if full else "preview_silent.mp4")
@@ -65,7 +72,7 @@ def main(args: list[str]) -> int:
             print(run.stills(reel, a.out or reel / "sheet.jpg"))
         if a.command == "mix":
             print(run.mix(reel, Path(a.rest[0]).resolve(), (a.out or reel / "mixed.mp4").resolve()))
-        if a.command not in ("voice", "words", "preview", "render", "demo", "stills", "mix"):
+        if a.command not in ("voice", "words", "check", "preview", "render", "demo", "stills", "mix"):
             print(USAGE, file=sys.stderr)
             return 2
     except (ReelError, subprocess.CalledProcessError) as exc:

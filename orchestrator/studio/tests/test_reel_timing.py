@@ -62,3 +62,35 @@ def test_every_ref_in_the_committed_reels_resolves(style):
     assert done.returncode == 0, done.stderr
     sounds = json.loads(done.stdout)
     assert sounds and all(start >= 0 for _, start, _ in sounds)
+
+
+def test_node_modules_must_hold_every_pin_at_its_version(tmp_path, monkeypatch):
+    from orchestrator.studio.reel import paths
+    styles = tmp_path / "styles"
+    (styles / "node_modules/three").mkdir(parents=True)
+    (styles / "package.json").write_text(json.dumps({"dependencies": {"three": "0.170.0", "postprocessing": "6.39.6"}}))
+    (styles / "node_modules/three/package.json").write_text(json.dumps({"version": "0.170.0"}))
+    monkeypatch.setattr(paths, "STYLES", styles)
+    assert not paths._has_pins(styles / "node_modules")  # postprocessing missing (an older setup copy)
+    (styles / "node_modules/postprocessing").mkdir()
+    (styles / "node_modules/postprocessing/package.json").write_text(json.dumps({"version": "6.39.5"}))
+    assert not paths._has_pins(styles / "node_modules")  # wrong version
+    (styles / "node_modules/postprocessing/package.json").write_text(json.dumps({"version": "6.39.6"}))
+    assert paths._has_pins(styles / "node_modules")
+
+
+def test_check_finds_broken_refs_order_and_repeats(tmp_path):
+    from orchestrator.studio.reel import check
+    (tmp_path / "script.json").write_text(json.dumps({"lines": LINES}))
+    shots = [{"name": "a", "cut": None, "move": "PUSH_IN"}, {"name": "b", "cut": {"line": "l1", "word": "cage"}, "move": "PUSH_IN"},
+             {"name": "c", "cut": {"line": "l2", "word": "silent"}, "move": "PUSH_IN"}]
+    (tmp_path / "shots.json").write_text(json.dumps({"shots": shots}))
+    rep = check.check(tmp_path)
+    assert not rep.errors and any("3 times in a row" in w for w in rep.warnings)
+    shots[2]["cut"] = {"line": "l2", "word": "loud"}  # reworded away
+    shots.append({"name": "d", "cut": {"line": "l1"}})  # back in time
+    (tmp_path / "shots.json").write_text(json.dumps({"shots": shots, "sfx": [{"kind": "boom", "at": {"line": "l9"}}]}))
+    rep = check.check(tmp_path)
+    assert any('no word \'loud\' in line "l2"' in e for e in rep.errors)
+    assert any("not after shot" in e for e in rep.errors)
+    assert any("l9" in e and "no such line" in e for e in rep.errors)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -35,12 +36,26 @@ def reel_dir(style: str) -> Path:
     return found
 
 
+def _has_pins(modules: Path) -> bool:
+    """Every package styles/package.json pins is in `modules` at that exact version."""
+    pins = json.loads((STYLES / "package.json").read_text(encoding="utf-8"))["dependencies"]
+    for name, version in pins.items():
+        f = modules / name / "package.json"
+        if not f.is_file() or json.loads(f.read_text(encoding="utf-8")).get("version") != version:
+            return False
+    return True
+
+
 def ensure_node_modules() -> None:
-    """styles/node_modules: the cloud setup's copy when there is one (linked, like Remotion's), else npm install (exact pins in styles/package.json; the repo keeps no lock files)."""
+    """styles/node_modules at styles/package.json's exact pins (the repo keeps no lock files): the cloud setup's
+    copy when it has them all (linked, like Remotion's), else npm install. A link to a setup copy that lacks a
+    newer pin is replaced by a real install."""
     target = STYLES / "node_modules"
-    if (target / "three/package.json").is_file() and (target / "playwright/package.json").is_file():
+    if _has_pins(target):
         return
-    if SETUP_COPY.is_dir() and not target.exists():
+    if target.is_symlink():
+        target.unlink()
+    if SETUP_COPY.is_dir() and not target.exists() and _has_pins(SETUP_COPY):
         target.symlink_to(SETUP_COPY)
         return
     if not shutil.which("npm"):
