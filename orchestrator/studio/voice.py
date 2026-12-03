@@ -148,6 +148,8 @@ def speak(http: Http, key: str, settings: Settings, home: Path, text: str, out: 
     out.parent.mkdir(parents=True, exist_ok=True)
     job = {"engine": engine, "model": str(models / settings.kokoro_model), "voices": str(models / "voices-v1.0.bin"),
            "threads": settings.threads, "out": str(out), **_omni_job(settings, home),
+           # lines spoken before (same words, voice file and settings) come from here instead of being spoken again
+           "cache": str(home / "studio/cache/voice-lines"),
            "lines": [{"text": years_aloud(ln.text), "voice": ln.voice, "lang": ln.lang,
                       "speed": round(min(2.0, settings.speed * ln.speed), 3),
                       "pause": round((settings.pause if ln.last else 0.0) + ln.pause, 3)} for ln in lines]}
