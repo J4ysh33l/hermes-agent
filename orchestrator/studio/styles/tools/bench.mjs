@@ -1,7 +1,9 @@
-// ms per frame on a fixed set of frames:  node bench.cjs <page-dir> [--preview] [--frames 10,60,...]
+// ms per frame on a fixed set of frames:  node orchestrator/studio/styles/tools/bench.mjs <page-dir> [--preview] [--frames 10,60,...]
 // Prints the mean grabFrame time (render + JPEG encode, as render.cjs pays it) and, when the page exposes
 // window.STATS(), its draw calls / triangles on the last frame.
-const { chromium } = require('playwright'); const fs = require('node:fs'), path = require('node:path');
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
 (async () => {
   const args = process.argv.slice(2), dir = path.resolve(args[0]);
   const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };

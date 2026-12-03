@@ -6,14 +6,16 @@ frame *i* as a pure function of *i* (`window.grabFrame(i)`, seeded RNG, no clock
 every mesh is procedural and every texture is drawn on a canvas.
 
 ```bash
-npm i three@0.170.0 @fontsource/fredoka playwright        # once, in this folder (or symlink node_modules)
-node render.cjs . --preview --out preview.mp4 --workers 3   # 540×960 review cut (own cache: cache/preview)
-node render.cjs . --out silent.mp4 --workers 3              # full 1080×1920, only on the user's word
-./mix.sh silent.mp4 reel.mp4                                 # drone + SFX + voice, -14 LUFS
-node stills.cjs . sheet.jpg --preview                        # contact sheet: middle frame of every shot
-node stills.cjs . sheet.jpg --preview --only 4,10 --u 0.8    # some shots, later in the shot
-node bench.cjs . [--preview]                                 # ms/frame on fixed frames + draw calls/triangles
-node stills.cjs . lib.jpg --preview --shots demos/showcase.json --cols 5   # every asset, 20 shots
+# from the repo root; packages come from styles/package.json (linked or installed by `reel` itself)
+python -m orchestrator.studio reel demo roblox-cinematic          # voice → words → 540×960 preview → mix
+python -m orchestrator.studio reel demo roblox-cinematic --full   # full 1080×1920, only on the user's word
+python -m orchestrator.studio reel stills roblox-cinematic        # contact sheet: middle frame of every shot
+# the tools directly (T=orchestrator/studio/styles/tools, R=orchestrator/studio/styles/roblox-cinematic/reel):
+node $T/render.mjs $R --preview --out preview.mp4 --workers 3    # 540×960 review cut (own cache: cache/preview)
+node $T/stills.mjs $R sheet.jpg --preview --only 4,10 --u 0.8    # some shots, later in the shot
+node $T/bench.mjs $R [--preview]                                 # ms/frame on fixed frames + draw calls/triangles
+node $T/stills.mjs $R lib.jpg --preview --shots $R/demos/showcase.json --cols 5   # every asset, 20 shots
+bash $R/mix.sh silent.mp4 reel.mp4                               # drone + SFX + voice, -14 LUFS
 ```
 
 - `audio/vo.wav` (not committed): `script.txt` read by the cloned voice; `audio/words.json` holds Whisper word times,
@@ -29,7 +31,7 @@ node stills.cjs . lib.jpg --preview --shots demos/showcase.json --cols 5   # eve
   frustum-culled and only cells near the action cast shadows (`forest({cell, castR})`); the terrain draws after the
   props and the sky dome last (less overdraw); clouds use detail-1 puffs with smooth normals; rounded boxes in `Kit`
   use one bevel segment (`rseg` for more). On SwiftShader the cost is mostly triangles, so keep counts down.
-- **Profiling:** `bench.cjs` (ms/frame), `window.STATS()` (calls/triangles), `window.TIMING` (set it to
+- **Profiling:** `tools/bench.mjs` (ms/frame), `window.STATS()` (calls/triangles), `window.TIMING` (set it to
   `{update:0,render:0,blit:0,caption:0,n:0}` and read per-stage sums), `window.ENGINE` / `window.SCENE` / `window.THREE`.
 
 ## shots.json
@@ -153,4 +155,4 @@ gradient, sun, hemisphere fill, fog colour and haze, cloud tint, window glow, cl
 `scene.js` director · `index.html` page · `lib/core.js` (THREE, Kit merger, materials, RNG, noise) · `lib/engine.js`
 (renderer, bloom, final pass, shadows) · `lib/sky.js` · `lib/terrain.js` · `lib/props.js` · `lib/buildings.js` ·
 `lib/life.js` · `lib/cast.js` · `lib/giants.js` · `lib/vehicles.js` · `lib/camera.js` · `lib/captions.js` · `lib/grades.js`
-· `lib/world/*.js` · `shots.json` ("The Eye") · `demos/showcase.json` · `render.cjs` · `stills.cjs` · `bench.cjs` · `mix.sh`.
+· `lib/world/*.js` · `shots.json` ("The Eye") · `demos/showcase.json` · `../../tools/render.mjs` · `stills.mjs` · `bench.mjs` · `mix.sh`.

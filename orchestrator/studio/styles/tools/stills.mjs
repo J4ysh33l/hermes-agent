@@ -1,7 +1,10 @@
 // Contact sheet: the middle frame of every shot → <out>.jpg (frames kept in <out>.d/).
-//   node stills.cjs <page-dir> <out.jpg> [--preview] [--only 3,5,9] [--at 1.2,4.5] [--u 0.5] [--cols 6]
+//   node orchestrator/studio/styles/tools/stills.mjs <page-dir> <out.jpg> [--preview] [--only 3,5,9] [--at 1.2,4.5] [--u 0.5] [--cols 6]
 // --preview renders at 540×960 (fast); --u picks the point inside each shot (0 = cut, 1 = end).
-const { chromium } = require('playwright'); const fs = require('node:fs'), path = require('node:path');
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 (async () => {
   const args = process.argv.slice(2), dir = path.resolve(args[0]), out = path.resolve(args[1]);
   const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
@@ -24,6 +27,6 @@ const { chromium } = require('playwright'); const fs = require('node:fs'), path 
   const stats = await p.evaluate('window.STATS ? JSON.stringify(window.STATS()) : ""');
   await b.close();
   const n = picks.length, cols = Math.min(cols0, n);
-  require('node:child_process').spawnSync('ffmpeg', ['-y', '-v', 'error', '-pattern_type', 'glob', '-i', `${out}.d/*.jpg`, '-vf', `scale=270:480,tile=${cols}x${Math.ceil(n / cols)}`, '-frames:v', '1', '-q:v', '3', out], { stdio: 'inherit' });
+  spawnSync('ffmpeg', ['-y', '-v', 'error', '-pattern_type', 'glob', '-i', `${out}.d/*.jpg`, '-vf', `scale=270:480,tile=${cols}x${Math.ceil(n / cols)}`, '-frames:v', '1', '-q:v', '3', out], { stdio: 'inherit' });
   console.log(picks.map(({ k, t }) => `${k}:${meta.shots[k].name.slice(0, 30)}@${t.toFixed(2)}`).join(' | '), stats);
 })();

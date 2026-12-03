@@ -1,6 +1,6 @@
 // Parallel, shot-cached frame renderer for the three.js reels.
 //
-//   node render.cjs <page-dir> --out silent.mp4 [--workers 3] [--force 2,5] [--quality 0.93] [--preview] [--shots file.json]
+//   node orchestrator/studio/styles/tools/render.mjs <page-dir> --out silent.mp4 [--workers 3] [--force 2,5] [--quality 0.93] [--preview] [--shots file.json]
 //
 // --preview renders 540×960 (half size, ~4× faster) into its own cache (cache/preview/), for review/approval;
 // the full 1080×1920 render (cache/shots/) runs once, at the end, on the user's word.
@@ -15,9 +15,12 @@
 //  * every shot is cached under <page-dir>/cache/shots/<key>/, where key = hash(page code + words + the shot's
 //    own spec and timing + frame size). A rerun only renders the shots whose key changed; the rest are reused.
 //    Editing one shot in shots.json re-renders that shot only; editing scene.js / index.html / words re-renders all.
-const { chromium } = require('playwright');
-const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
-const { spawnSync } = require('node:child_process');
+// Shared by every style (styles/<style>/reel); packages come from styles/package.json (npm ci), no NODE_PATH.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 
 const args = process.argv.slice(2);
 const dir = path.resolve(args[0] || '.');
@@ -37,7 +40,7 @@ const shotsJson = read(SHOTS_FILE) || 'null';
 // everything but shots.json (page + the whole lib/ tree): a change here can affect every frame
 const codeFiles = (d, rel = '') => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? (['node_modules', 'cache', 'audio', 'examples'].includes(e.name) || e.name.startsWith('.') ? [] : codeFiles(path.join(d, e.name), rel + e.name + '/'))
-    : /\.(js|html|css)$/.test(e.name) && !/\.cjs$/.test(e.name) ? [rel + e.name] : []);
+    : /\.(js|html|css)$/.test(e.name) && !/\.[cm]js$/.test(e.name) ? [rel + e.name] : []);
 // …and shots.json's top level (world, cast, giants, vehicles, props): shared by every shot
 const docTop = (() => { try { const d = JSON.parse(shotsJson); delete d.shots; return JSON.stringify(d); } catch { return ''; } })();
 const pageHash = sha(codeFiles(dir).sort().map((f) => f + read(path.join(dir, f))).join('\n') + words + docTop);

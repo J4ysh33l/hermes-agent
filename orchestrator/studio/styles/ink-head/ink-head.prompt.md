@@ -4,8 +4,8 @@
 - Engine: pure three.js in reel/ (no Remotion). The Remotion notes in section 7 describe the kit's recipe; here the
   same rules apply in reel/scene.js: everything is a function of the frame number, seeded randomness, words from
   audio/words.json ([{w, t}], Whisper times aligned to the script's own spelling and punctuation for captions).
-- Render: node reel/render.cjs reel --preview (540x960 preview for approval), then the full 1080x1920 render only on
-  the user's word. node reel/mix.cjs <silent.mp4> <out.mp4> adds the SFX and the voice at -14 LUFS.
+- Render: python -m orchestrator.studio reel demo ink-head (540x960 preview for approval), then --full (1080x1920)
+  only on the user's word. reel/mix.mjs adds the SFX and the voice at -14 LUFS.
 - References: references/scripts/ (the three reference stories), references/kit-demo/ (the kit's original demo code).
 -->
 

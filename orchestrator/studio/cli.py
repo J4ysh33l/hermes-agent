@@ -6,6 +6,7 @@
   python -m orchestrator.studio auth drive    (once: Google Drive for finished videos, drive.file scope)
   python -m orchestrator.studio wishes        (visuals the writer wanted but we cannot make yet, most wanted first)
   python -m orchestrator.studio video storyboard.json --out short.mp4 [--profile bold]   (storyboard.py: format)
+  python -m orchestrator.studio reel demo ink-head [--full]   (three.js reel styles: reel/__init__.py)
 or any ``/studio`` words (``python -m orchestrator.studio voices``)."""
 
 from __future__ import annotations
@@ -189,7 +190,13 @@ def _clone(home: Path, args: list[str]) -> int:
     return 0
 
 
-COMMANDS = {"clone": _clone, "video": _video, "queue": _queue, "cover": _cover, "write": _write, "profile": _profile, "music": _music}
+def _reel(home: Path, args: list[str]) -> int:
+    """reel …: the three.js reel styles (reel/__init__.py); resolves its own home."""
+    from .reel.cli import main as reel_main
+    return reel_main(args)
+
+
+COMMANDS = {"clone": _clone, "reel": _reel, "video": _video, "queue": _queue, "cover": _cover, "write": _write, "profile": _profile, "music": _music}
 
 
 def main(argv: list[str] | None = None) -> int:

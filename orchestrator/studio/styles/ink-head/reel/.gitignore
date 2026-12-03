@@ -6,3 +6,4 @@ audio/sfx/
 *.jpg
 *.jpg.d/
 *.log
+audio/words.whisper.json

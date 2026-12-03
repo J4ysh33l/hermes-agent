@@ -16,11 +16,8 @@ Profile: `profiles/ink-head.yaml`. Voice: the narrator voice extracted from the 
 
 ## Make the demo
 ```
-cd orchestrator/studio/styles/ink-head/reel
-npm i three@0.170.0 @fontsource/montserrat playwright      # once (or symlink node_modules)
-node render.cjs . --preview --out preview_silent.mp4         # 540x960 preview for approval (own cache)
-node mix.cjs preview_silent.mp4 preview.mp4
-node render.cjs . --out silent.mp4 && node mix.cjs silent.mp4 final.mp4   # full 1080x1920, only on the user's word
+python -m orchestrator.studio reel demo ink-head          # voice → words → 540x960 preview → mix (reel/preview.mp4)
+python -m orchestrator.studio reel demo ink-head --full   # full 1080x1920 (reel/final.mp4), only on the user's word
 ```
 `audio/vo.wav` is the voice (not committed); `audio/words.json` holds `[{w, t}]` with the script's spelling and
 punctuation (captions show it as written). `scene.js` cuts on word indices, so the demo script must stay 40 words.

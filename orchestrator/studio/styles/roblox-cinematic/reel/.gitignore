@@ -5,3 +5,4 @@ audio/*.wav
 audio/sfx/
 *.jpg
 *.jpg.d/
+audio/words.whisper.json

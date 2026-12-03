@@ -1,10 +1,14 @@
 // Sound design + mix for the ink-head demo (ported from the kit's render.mjs): SFX only, no music. Canary trill until it
 // goes silent, whoosh on the whip-pan, low sting on the shock cut, clang when the pick lands, rumble under the
 // explanation, faint mine room tone; voice dry and up front; loudnorm to -14 LUFS / -1 dBTP.
-//   node mix.cjs <silent.mp4> <out.mp4>      (reads audio/vo.wav + audio/words.json next to this file)
+//   node mix.mjs <silent.mp4> <out.mp4>      (reads audio/vo.wav + audio/words.json next to this file)
 // Event times come from the word times with the same indices scene.js uses, so any voice lines up.
-const fs = require('node:fs'), path = require('node:path'), { execFileSync } = require('node:child_process');
-const dir = __dirname, [, , silent, out] = process.argv;
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+const dir = path.dirname(fileURLToPath(import.meta.url)), [, , silent, out] = process.argv;
+fs.mkdirSync(path.join(dir, 'audio/sfx'), { recursive: true }); // made here, never by hand (gitignored)
 const W = JSON.parse(fs.readFileSync(path.join(dir, 'audio/words.json'), 'utf8'));
 const VO = 0.3, at = (k) => W[k].t + VO;
 const D = +execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', silent]).toString();

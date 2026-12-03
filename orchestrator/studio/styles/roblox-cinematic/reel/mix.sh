@@ -5,6 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 V=$1 OUT=$2 D=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$V")
 S=audio/sfx; R=48000
+mkdir -p "$S"   # gitignored: made here, never by hand
 ff() { ffmpeg -v error -y "$@"; }
 # event times come from the narration's word times (audio/words.json; video time = word time + 0.4 s):
 # name@word-index@offset-seconds@gain. Word indices are for "The Eye" script.

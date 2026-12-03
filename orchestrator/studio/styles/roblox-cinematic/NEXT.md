@@ -33,14 +33,14 @@ Claude subagents (the user's preference).
   outdoor shot; rolling terrain; layered sky with cirrus, sun disc, cloud shadows; exp² haze per world × grade × shot;
   birds, smoke, flags, traffic, dust; auto DOF on close-ups; final grade pass.
 - **Speed**: one HDR render + quarter-res bloom + one final pass (no EffectComposer), antialias off, PCF 2048
-  shadows fitted per shot, merged/instanced geometry. `render.cjs --preview` (540×960, own cache), `--shots`,
-  cache key covers all of `lib/`. `bench.cjs` for ms/frame. Numbers ("The Eye", same 12 frames, 4-core no-GPU):
+  shadows fitted per shot, merged/instanced geometry. `tools/render.mjs --preview` (540×960, own cache), `--shots`,
+  cache key covers all of `lib/`. `tools/bench.mjs` for ms/frame. Numbers ("The Eye", same 12 frames, 4-core no-GPU):
 
   | "The Eye", ms/frame (render + JPEG, frames 10,60,…,870 jumping across shots) | before | after |
   |---|---|---|
   | full 1080×1920 | 1329 | 1547 |
   | preview 540×960 | 424 (old engine, resized) | 702 |
-  | preview, consecutive frames (as render.cjs runs) | – | ~400–530 |
+  | preview, consecutive frames (as render.mjs runs) | – | ~400–530 |
 
   The scene now carries ~320k–700k triangles and up to ~450 draw calls per frame (old: a flat ground, few props),
   so it is still slower per frame than the bare old scene; the speed work (merging, instancing, culling cells,

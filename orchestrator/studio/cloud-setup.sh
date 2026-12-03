@@ -5,6 +5,7 @@
 #   - the studio's voice environment, Kokoro and OmniVoice (+ its half-size copy) and Whisper models,
 #     in $HERMES_HOME (Hermes' own install.sh --omnivoice; ~1.9 GB packages + ~2.6 GB models)
 #   - Remotion's packages and its Chrome in $SRC; the session's checkout links to them (see the last line)
+#   - the reel styles' packages (styles/package.json: three, playwright, fonts) in $SRC; `reel` links them itself
 #   - $HERMES_HOME/brief/brief.yaml for the studio (only when there is none)
 # It needs no secrets: the repo is public and the setup script cannot read the environment's
 # variables anyway. Tokens (GITHUB_HANDOFF_TOKEN, CLAUDE_ROUTINE_URL/TOKEN) stay in the environment's
@@ -38,3 +39,4 @@ EOF
 fi
 echo "ready   HERMES_HOME=$HERMES_HOME (voice env, models, brief.yaml); Remotion in $SRC"
 echo "Next, in the session: ln -s $SRC/orchestrator/studio/remotion/node_modules orchestrator/studio/remotion/node_modules; copy voices/me.pt from the handoff repo"
+echo "Reels link $SRC/orchestrator/studio/styles/node_modules themselves (python -m orchestrator.studio reel demo <style>)"
