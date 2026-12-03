@@ -28,6 +28,7 @@ import { refTime } from "../../tools/timing.js";
 const DOC = window.__SHOTS || { shots: [] };
 const FPS = 30, VO_OFFSET = DOC.voOffset ?? 0.4, TAIL = 1.1;
 const engine = createEngine({ scale: window.__SCALE || 1, msaa: DOC.msaa || 0 });
+const expFog = engine.scene.fog, linearFog = new THREE.Fog(0xcde8ff, 700, 2600); // per-grade haze (update())
 const { W, H, scene, camera } = engine;
 const out = document.getElementById("out"); out.width = W; out.height = H;
 const ctx2d = out.getContext("2d");
@@ -111,13 +112,23 @@ function update(t, i) {
 
   // haze, shadows, depth of field
   const dist = pose.pos.distanceTo(pose.look);
-  scene.fog.density = (world.haze ?? 0.0008) * (grade.haze ?? 1) * (shot.haze ?? 1);
+  // haze: a grade with fogRange (day: the kit's 700–2600) uses linear fog, far away only; others the world's exp haze
+  const hz = (grade.haze ?? 1) * (shot.haze ?? 1);
+  if (grade.fogRange && world.haze !== 0) {
+    if (scene.fog !== linearFog) scene.fog = linearFog;
+    linearFog.color.setHex(grade.fog); linearFog.near = grade.fogRange[0] / hz; linearFog.far = grade.fogRange[1] / hz;
+  } else {
+    if (scene.fog !== expFog) scene.fog = expFog;
+    expFog.color.setHex(grade.fog);
+    expFog.density = (world.haze ?? 0.0008) * hz;
+  }
   const ext = shot.shadow ?? THREE.MathUtils.clamp(dist * 0.9, 14, 260);
   engine.fitShadow(tmp.copy(pose.look).setY(world.heightAt ? world.heightAt(pose.look.x, pose.look.z) : 0), ext);
   const dof = shot.dof ?? (pose.fov <= 42 && dist < 30);
   if (dof) { engine.post.focus = typeof dof === "object" && dof.focus ? (Array.isArray(dof.focus) ? pose.pos.distanceTo(V3(dof.focus)) : dof.focus) : dist; engine.post.aperture = typeof dof === "object" ? dof.aperture ?? 0.9 : 0.9; }
   else engine.post.aperture = 0;
-  engine.bloom.strength = shot.bloom ?? world.bloom ?? 0.32;
+  engine.bloom.strength = shot.bloom ?? world.bloom ?? grade.bloom?.[0] ?? 0.32;
+  engine.bloom.threshold = grade.bloom?.[1] ?? 0.92;
   camera.near = dist < 20 ? 0.2 : 0.5; camera.far = 9000; camera.updateProjectionMatrix();
   engine.setSeed(i);
 }

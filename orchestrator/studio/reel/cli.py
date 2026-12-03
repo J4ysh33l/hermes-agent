@@ -80,7 +80,8 @@ def main(args: list[str]) -> int:
                 step("mix")
                 print(out)
         if a.command == "stills":
-            print(run.stills(reel, a.out or reel / "sheet.jpg", post=a.post == "on"))
+            extra = ("--shots", str(a.shots.resolve())) if a.shots else ()  # (was checked, then never rendered)
+            print(run.stills(reel, a.out or reel / "sheet.jpg", extra, post=a.post == "on"))
         if a.command == "mix":
             print(run.mix(reel, Path(a.rest[0]).resolve(), (a.out or reel / "mixed.mp4").resolve()))
         if a.command not in ("voice", "words", "check", "preview", "render", "demo", "stills", "mix"):

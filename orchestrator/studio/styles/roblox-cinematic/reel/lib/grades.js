@@ -1,10 +1,15 @@
 // Act grades: sky, sun, fill, haze, cloud tint, lit windows, and the final-pass colour grade.
 // A shot picks one by name ("grade": "sunset"); "gradeOverride" can tweak any field for one shot.
+// Optional per grade: bloom [strength, threshold] (default 0.32, 0.92), fogRange [near, far] (linear haze, far away
+// only, instead of the world's exponential haze), painted (0..1, default 1: the painted cumulus layer in the sky dome).
+// "day" carries the style kit's values (roblox-style-demo demo/scene.js): bright midday sun, saturated colour from
+// the sun and sky (not from exposure), light far haze, light bloom.
 export const GRADES = {
   day: {
-    sky: [0x2a7ee8, 0x7ab8f2, 0xc4e8ff], sun: 0xfff1dc, sunI: 2.5, sunDir: [-0.42, 0.78, 0.46], hemi: [0xc4e4ff, 0x7fb868, 0.95],
-    fog: 0xb8dcf8, haze: 1, exp: 0.95, cloud: 0xffffff, cloudGlow: 0xd8e6ff, cloudGlowI: 0.32, sunDisc: 1, stars: 0, cirrus: 0.7,
-    cloudShadow: 0.38, windows: 0.15, post: { saturation: 1.22, contrast: 1.08, vignette: 0.08, sepia: 0, grain: 0, tint: [1, 1, 1], lift: [0, 0, 0] },
+    sky: [0x1a64d0, 0x3f97f0, 0xd2ecff], sun: 0xfff1d6, sunI: 2.7, sunDir: [-0.42, 0.78, 0.46], hemi: [0xcfe8ff, 0x4f9f45, 0.85],
+    fog: 0xcde8ff, haze: 1, fogRange: [700, 2600], exp: 1.0, bloom: [0.18, 1.6], painted: 1, cloud: 0xffffff, cloudGlow: 0xd8e6ff, cloudGlowI: 0.32,
+    sunDisc: 1, stars: 0, cirrus: 0.35, cloudShadow: 0.38, windows: 0.15,
+    post: { saturation: 1.1, contrast: 1.04, vignette: 0.08, sepia: 0, grain: 0, tint: [1, 1, 1], lift: [0, 0, 0] },
   },
   morning: { // pink-lilac resolution morning
     sky: [0x7d86de, 0xd5b0e6, 0xffd9d6], sun: 0xffd6c8, sunI: 2.4, sunDir: [0.6, 0.35, -0.45], hemi: [0xd8c4ff, 0x9a8aa8, 1.15],

@@ -196,23 +196,23 @@
    }
   },
   {
-   "name": "over the roofs",
-   "move": "TOP_DOWN_DESCEND",
+   "name": "over the roofs, 3/4 aerial to the horizon",
+   "move": "AERIAL_DRIFT",
    "cut": {"line": "l3", "word": 0},
    "from": [
-    16,
-    175,
-    50
+    150,
+    95,
+    230
    ],
    "to": [
-    11,
-    138,
-    38
+    125,
+    80,
+    190
    ],
    "look": [
     0,
-    0,
-    0
+    10,
+    -40
    ],
    "fov": 56,
    "shadow": 200
@@ -506,6 +506,7 @@
   },
   {
    "name": "down into the hole",
+   "topDown": true,
    "move": "TOP_DOWN_DESCEND",
    "cut": {"line": "l9", "word": "just"},
    "grade": "morning",

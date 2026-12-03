@@ -54,4 +54,7 @@ render:
   engine: reel              # styles/ink-head/reel (three.js on CPU)
   claude_via: handoff       # the script, shots and stills critique go through your Claude plan (no API key)
   critique: styles/ink-head/critique.md
-  references: []            # filled with the curated reference frames (addendum D)
+  references:               # the frames the stills critic sees (styles/ink-head/reference-images/README.md)
+    - styles/ink-head/reference-images/v2_full_2.jpg
+    - styles/ink-head/reference-images/v2_hook.jpg
+    - styles/ink-head/reference-images/v3_full_13.jpg

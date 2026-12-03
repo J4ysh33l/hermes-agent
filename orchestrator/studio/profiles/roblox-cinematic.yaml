@@ -53,4 +53,7 @@ render:
   engine: reel              # styles/roblox-cinematic/reel (three.js on CPU)
   claude_via: handoff       # the script, shots and stills critique go through your Claude plan (no API key)
   critique: styles/roblox-cinematic/critique.md
-  references: []            # filled with the curated reference frames (addendum D)
+  references:               # the frames the stills critic sees (styles/roblox-cinematic/reference-images/README.md)
+    - styles/roblox-cinematic/reference-images/v3_full.jpg
+    - styles/roblox-cinematic/reference-images/B_t048s.jpg
+    - styles/roblox-cinematic/reference-images/A_t112s.jpg

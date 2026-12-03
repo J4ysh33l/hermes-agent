@@ -176,11 +176,15 @@ def _raw(name: str, home: Path, depth: int = 0) -> dict[str, Any]:
     return merged
 
 
+# opt-in keys that no profile file has to set (the profiles stay as they were): their value when absent
+OPTIONAL: dict[str, dict[str, Any]] = {"captions": {"style": "hermes"}}
+
+
 def load(name: str, home: Path) -> Profile:
     raw = _raw(name, home)
     sections = {}
     for key, fields in SCHEMA.items():
-        given = raw[key]
+        given = {**OPTIONAL.get(key, {}), **raw[key]}
         unknown = set(given) - set(fields)
         if unknown:
             raise ProfileError(f"profile {name}: unknown key {key}.{min(unknown)}")

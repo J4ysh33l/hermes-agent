@@ -5,7 +5,8 @@ variation_checker / slideshow_risk; also addendum B's validator for Claude's sho
 
 Errors (the plan can't render as meant): a ref to a line or word the script does not have, cuts out of order, a
 shot shorter than MIN_SHOT. Warnings (it renders, but tends to look like a slideshow): a shot longer than
-MAX_SHOT, the same camera move, world or grade on 3 shots in a row, one move on over half the shots.
+MAX_SHOT, the same camera move, world or grade on 3 shots in a row, one move on over half the shots, and the style
+kit's camera-angle rules (straight top-down aerials, wide shots without the horizon).
 Refs resolve like tools/timing.js: {line, word: index | "the word", nth, offset, edge}.
 When the style's page has a vocab.json (tools/vocab.mjs reads it from lib/), every name a shot uses is checked too:
 moves, eases, grades, world/giant/vehicle/prop types, cast presets, faces, poses, head angles, sound kinds, and
@@ -199,4 +200,39 @@ def check(reel: Path, shots_file: Path | None = None, page: Path | None = None, 
         top = max(set(moves), key=moves.count)
         if moves.count(top) / len(moves) > SHARE:
             rep.warnings.append(f"{top} on {moves.count(top)} of {len(moves)} shots: vary the camera")
+    _angles(rep, shots)
     return rep
+
+
+TOP_DOWN, WIDE_FOV, AERIAL_Y = 70.0, 45.0, 20.0
+
+
+def _point(v) -> tuple[float, float, float] | None:
+    return tuple(float(x) for x in v) if isinstance(v, (list, tuple)) and len(v) == 3 else None
+
+
+def _angles(rep: Report, shots: list[dict]) -> None:
+    """The roblox style kit's angle rules (STYLE_NOTES "Rules for new shots"), as warnings, on shots with explicit
+    camera points (from/to + look/lookTo; anchors and follow offsets are skipped): aerials are 3/4 views, never
+    straight top-down; every wide shot shows the horizon (its pitch down stays inside half the field of view).
+    A shot marked "topDown": true is a deliberate top-down (e.g. down into a pit) and is not checked."""
+    import math
+    for n, s in enumerate(shots):
+        if s.get("topDown"):
+            continue
+        name = s.get("name") or s.get("id") or str(n)
+        ends = [(_point(s.get("from")), _point(s.get("look"))), (_point(s.get("to") or s.get("from")), _point(s.get("lookTo") or s.get("look")))]
+        fovs = [float(s.get("fov", 50)), float(s.get("fovTo", s.get("fov", 50)))]
+        for (cam, look), fov in zip(ends, fovs):
+            if cam is None or look is None:
+                continue
+            flat = math.hypot(cam[0] - look[0], cam[2] - look[2])
+            down = math.degrees(math.atan2(cam[1] - look[1], flat))
+            if down > TOP_DOWN:
+                rep.warnings.append(f'shot {n} "{name}": camera looks {down:.0f}° down (straight top-down); aerials are '
+                                    "3/4 views with the road on a diagonal")
+                break
+            if cam[1] - look[1] >= AERIAL_Y and fov >= WIDE_FOV and down > fov / 2:
+                rep.warnings.append(f'shot {n} "{name}": wide shot without the horizon ({down:.0f}° down, half the fov is '
+                                    f"{fov / 2:.0f}°); every wide shot shows the horizon with mountains and sky")
+                break

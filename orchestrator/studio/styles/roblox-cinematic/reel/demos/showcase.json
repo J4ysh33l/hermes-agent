@@ -149,19 +149,19 @@
    "world": "road",
    "move": "AERIAL_DRIFT",
    "from": [
-    48,
-    105,
-    150
+    70,
+    80,
+    190
    ],
    "to": [
-    38,
-    88,
-    95
+    58,
+    66,
+    140
    ],
    "look": [
     0,
-    0,
-    -5
+    6,
+    -60
    ],
    "fov": 52,
    "shadow": 160
@@ -361,24 +361,24 @@
    }
   },
   {
-   "name": "towers: dusk, top-down on the dump",
+   "name": "towers: dusk, 3/4 aerial over the dump",
    "at": 14,
    "world": "towers",
    "grade": "dusk",
-   "move": "TOP_DOWN_DESCEND",
+   "move": "AERIAL_DRIFT",
    "from": [
-    5,
     160,
-    5
+    90,
+    220
    ],
    "to": [
-    4,
-    120,
-    4
+    135,
+    78,
+    185
    ],
    "look": [
     0,
-    0,
+    10,
     0
    ],
    "fov": 50,

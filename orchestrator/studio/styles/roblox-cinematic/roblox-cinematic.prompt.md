@@ -1,5 +1,10 @@
 # Style `roblox-cinematic`: Roblox-look 3D story shorts, the replica prompt
 
+> **Source of truth: roblox-style-demo** (STYLE_NOTES.md and demo/scene.js, three reference videos: v1 hay town,
+> v2 sky towers, v3 snail convoy). It replaces earlier notes: where this prompt and §2.8 disagree, **§2.8 wins**
+> (lighting, sky, haze, ground, scenery, camera angles). Committed frames: `reference-images/*.jpg` (index in
+> `reference-images/README.md`); the stills rubric is `critique.md`.
+
 Two reference shorts, both 720×1280, 30 fps, 9:16, one continuous voice-over, no on-screen host:
 
 | | Title | Length | Story |
@@ -7,7 +12,8 @@ Two reference shorts, both 720×1280, 30 fps, 9:16, one continuous voice-over, n
 | **A** | "The Rich Live Above the Clouds, Part 1" | 1:59.7 | Wealth = altitude. A poor boy at ground level is handed a golden mansion that fell from the sky; the last owner "was pushed". |
 | **B** | "Want to make AI Roblox videos like this?" (giant immortal snail city) | 2:35.8 | A town on trucks flees an immortal snail for 100 years; the mayor's secret deal is the reason. |
 
-Files in `reference-images/`: `contact-sheets/` (10 sheets, one frame every 2 s, timestamp in yellow, the burned-in caption
+Committed in `reference-images/`: 10 curated frames (the kit's `v1/v2/v3_full.jpg` and `_hook.jpg`, plus four key
+frames from the A/B analysis below); see its README. Local only (not in git) in `reference-images/`: `contact-sheets/` (10 sheets, one frame every 2 s, timestamp in yellow, the burned-in caption
 visible), `frames-A-rich-above-clouds/` and `frames-B-snail-city/` (full-size key frames every 4 s, named by second, e.g. `A_t032s.jpg`) and `transcripts/` (both word-for-word). **Look at the sheets together with this prompt**: the prompt says what
 to build, the sheets are the ground truth for how it looks.
 
@@ -97,8 +103,8 @@ Everything is **kit-built from boxes, cylinders, spheres, wedges**, then dressed
   occlusion in creases, point lights for lamps/chandeliers/headlights with bloom, rim light on faces in close-ups.
 - **Sky is storytelling**: clear blue (rich/comfortable), lilac→pink→orange dusk (poor/danger/secret, used for most
   of the plot beats), deep navy with stars (space, night), grey-white overcast (snow). Always painted as a smooth
-  gradient with puffy cumulus built of spheres (soft white, slightly pink-lit at dusk). Fog in the distance to
-  separate depth planes.
+  gradient with **soft painted cumulus** in the sky itself (soft white, slightly pink-lit at dusk; no 3D cloud clumps
+  in an open sky, they read as balloons). Light blue haze **far away only** to separate depth planes (§2.8).
 - **Altitude grade (A)**: as the camera rises, colour goes sky-blue → deep blue → black with stars, within one
   continuous move (0:24-0:28).
 - Post: bloom on gold/lights, subtle vignette, mild chromatic edge, slight filmic grain, ACES-style tonemap,
@@ -111,7 +117,8 @@ Everything is **kit-built from boxes, cylinders, spheres, wedges**, then dressed
 ### 2.5 Camera language (the signature)
 The camera is a character. Move classes seen, with their purpose:
 1. **Worm's-eye up-tilt** at towers/sky/falling object: wonder, scale, power. (A 0:00, 0:02, 1:00, 1:08)
-2. **Top-down / high crane** over a lot, a road, a crowd: map-like clarity. (A 0:04, 0:30; B 0:00, 0:18, 0:50)
+2. **High 3/4 crane / aerial** over a lot, a road, a crowd: map-like clarity, the road on a diagonal and the horizon in
+   frame, never straight top-down (§2.8). (A 0:04, 0:30; B 0:00, 0:18, 0:50)
 3. **Fast orbit or dolly past** a prop with a parallax foreground: the "reveal" of a landmark. (A 1:32 mansion)
 4. **Over-the-shoulder / behind-the-back low follow**: the hero looking at something huge. (A 0:36)
 5. **Extreme close-up on the face** with shallow DOF: the emotional beat of the sentence. (A 0:54, 1:52; B 1:00, 2:00)
@@ -142,6 +149,49 @@ shake on tense beats, speed ramps (fast in, ease-out). Never a locked-off frame,
   rumble for earthquakes, wind in altitude shots. Final loudness about -14 LUFS (the studio's `qc.py` check).
 
 ---
+
+### 2.8 Lighting, sky, haze, ground, scenery and camera angles (style kit: these win)
+From roblox-style-demo's STYLE_NOTES.md and demo/scene.js, rebuilt against the three reference videos (v1 hay town,
+v2 sky towers, v3 snail convoy). In the Hermes engine the "day" grade (`reel/lib/grades.js`) carries these values.
+
+**What the first demo got wrong, and the fix** (each row is a check in `critique.md`):
+
+| Area | Wrong | References | Fix (demo/scene.js) |
+|---|---|---|---|
+| Lighting | Dim and flat, grey cast | Bright midday sun, saturated colour, soft shadows | Exposure 1.0, sun `0xfff1d6` at 2.7, hemisphere `0xcfe8ff`/`0x4f9f45` at 0.85, environment 0.45, light bloom (0.18, threshold 1.6) |
+| Sky | Flat colour; 3D cloud clumps that read as balloons | Deep blue at the top fading to pale haze at the horizon, soft painted cumulus | Painted 2048×1024 sky (gradient `#1a64d0` → `#3f97f0` → `#8ccbff` → `#d2ecff`, 60 soft clouds and wisps densest near the horizon); no 3D clouds |
+| Haze | None, or so heavy it washes everything white | Light blue aerial haze far away only | Fog `0xcde8ff`, linear from 700 to 2600 |
+| Ground | One green plane | Patchwork fields (greens, yellow, lilac) with darker hedgerow lines and crop rows | Fields a little smaller than the grid so the dark base (`0x2f8f3c`) shows as hedgerows; a stripe texture for rows; colours `0x3dbb45 0x58cc48 0x33ad42 0xc6dc45 0x9e8ae6 0x6fd245 0x48c455` |
+| Elements | Few scattered trees, no horizon | Tree groves, mountain ranges on the horizon, a long straight road | Trees in groves of ~25; 28 pale lilac (`0xc3c8e6`) snow-capped mountains at both ends |
+| Hero (snail) | Blobby head, smooth shell | Slug-shaped head with a mouth, long eye stalks, glossy skin, spiral shell with growth lines | Stretched head, mouth and lip, clearcoat skin, shell with growth lines and an inner seam |
+| Angles | Mostly mid-height side views | High 3/4 aerials showing the horizon, low 3/4 hero profiles, worm's-eye shots of the giant, road-level shots next to the vehicles, a snap zoom on the reaction | The shot table below |
+
+**Rules for new shots** (`reel check` warns on the first two):
+- Every wide shot shows the horizon line with mountains and sky. Never frame only ground.
+- Aerials are 3/4 views with the road on a diagonal, never straight top-down (a deliberate look down into a pit is
+  marked `"topDown": true`).
+- The giant is shot from low (camera height under 2 to 6 units), looking up, so it towers.
+- Road-level cameras go on the road shoulder or in the gap between vehicles. A camera never sits inside a vehicle in
+  another lane.
+- Reaction shots use a short snap zoom (`SNAP_ZOOM`) to a face at eye height.
+
+**The demo's shots** (convoy-local coordinates; one eased move per shot):
+
+| Shot | Camera (from → to) | Look at | FOV |
+|---|---|---|---|
+| Aerial 3/4: convoy on a diagonal road, horizon and mountains in frame | (95, 62, 150) → (82, 55, 115) | (0, 0, −70) | 52 |
+| Low 3/4 snail profile: head, shell spiral, stalks against the sky | (95, 5, snout−75) → (84, 6, snout−60) | (0, 34, snout+30) | 56 |
+| Aerial looking back: convoy and snail | (−75, 45, −170) → (−66, 40, −140) | (0, 12, 110) | 50 |
+| Road level: track alongside a house truck, wide | (−23, 3, 20) → (−20.5, 3.4, 8) | (−5, 9, −8) | 60 |
+| Road level: low 3/4 school bus, from the shoulder in the gap between truck and bus | (10.3, 1.6, −4) → (10.1, 2, 2) | (4, 5.5, 28) | 60 |
+| Worm's-eye 3/4: the snail's face towering | (34, 1.5, snout−60) → (27, 2, snout−44) | (0, 32, snout+10) | 64 |
+| Snap zoom: the kid shocked (fov 40 → 28 in 0.15 s) | (−24, 8.4, 6) → (−22.5, 8.4, 5.6) | (−11.4, 8.4, 4) | 40 |
+
+**Code lessons:**
+- Never put a `//` comment in the middle of a line (inside an object literal or after a statement): it swallows the
+  rest of the line and breaks the page (`tests/test_reel_pages.py` checks every reel page for it).
+- Brightness comes from the sun and the sky colours, not from exposure. Raising exposure on top of fog washes
+  everything white.
 
 ## 3. How these stories are written
 
@@ -295,7 +345,7 @@ roblox3d/
   kit/props.ts         tower, needle tower, floating platform, pool, elevator tube, shack, crates, rocks,
                        truck+trailer house, bus, hospital, clock tower, gold mansion, key, monitor, mayor's office
   kit/creature.ts      giant snail (spiral shell lathe, hex-scale normal map, eye stalks, spring tail)
-  kit/sky.ts           gradient sky dome (day/dusk/night/space/snow), cloud puffs (sphere clusters), stars
+  kit/sky.ts           gradient sky dome (day/dusk/night/space/snow), painted cumulus, stars (3D puffs only as set pieces)
   kit/fx.ts            dust puffs, sparkle (X glints), snow, pollen, speed lines, shake
   world/*.ts           the sets: ground-slum, rich-towers, space, highway-valley, school-bus, mayor-office, flashback
   camera/rig.ts        shot DSL → camera path (see 6.3), handheld noise, speed ramp, DOF target
@@ -369,13 +419,16 @@ LOOK (apply to every shot)
 - Materials: glossy plastic, glass with blue tint, brushed gold with bloom, matte dirt, white tile; fabric/skin bump.
 - Lighting: soft sun shadows, AO, hemisphere fill, point-light glow with bloom, rim light on faces.
 - Sky is mood: blue = comfort/wealth; lilac-pink-orange dusk = plot, danger, secret, poverty; navy + stars = space/
-  night; grey-white snow. Puffy sphere-cluster clouds. Distance fog. Dust-puff clusters and ✕-sparkles as FX.
+  night; grey-white snow. Soft painted cumulus in the sky (no 3D cloud clumps in an open sky). Light haze far away
+  only. Bright midday sun, saturated colour from the sun and sky, not from exposure. Patchwork fields with dark
+  hedgerows and crop rows, tree groves, pale lilac mountains on every horizon. Dust-puff clusters and ✕-sparkles as FX.
 - Post: bloom, vignette, light grain, tilt-shift on high aerials of towns/roads, depth of field on close-ups.
 - Flashbacks: sepia photo (grain, scratches) → warm desaturated 3D with floating pollen.
 - Giant things (towers, the snail) are shown from worm's-eye, never from eye level.
 
 CAMERA (never static)
-Use these moves, never the same one twice in a row: worm's-eye up-tilt, top-down descend, crane up, orbit/dolly past a
+Use these moves, never the same one twice in a row: worm's-eye up-tilt, high 3/4 aerial (never straight top-down),
+crane up, orbit/dolly past a
 landmark, low over-the-shoulder follow, extreme close-up on a face (shallow DOF), push-in/pull-out on a screen or
 sign, tracking along a vehicle, whip/foreground wipe, slow-motion on impacts, continuous rise to space.
 FOV 40-70 (28 for close-ups). A new shot every 1.5-3 s (never <0.8, rarely >4). Cuts land on sentence starts or
@@ -402,6 +455,10 @@ home-base return, caption position). Fix any failed row before answering.
 ## 8. Acceptance checklist (a render is "one of one" only when all hold)
 - [ ] First sentence is the world rule, no greeting; hook shot is a worm's-eye or high aerial.
 - [ ] Avatar silhouettes, face decals, clothing textures match §2.2 and stay consistent across the video.
+- [ ] Lighting, sky, haze, ground and scenery as §2.8: bright sun, painted sky with no 3D cloud clumps, far haze only,
+      patchwork fields with hedgerows, groves, mountains on every horizon.
+- [ ] Angles as §2.8: wide shots show the horizon; aerials are 3/4, never straight top-down; the giant from low;
+      road-level cameras on the shoulder or between vehicles; snap zoom on reactions.
 - [ ] Average shot length 2.0-2.4 s; none <0.8 s; none static; no move repeated back-to-back.
 - [ ] Cuts land on sentence/clause starts; every sentence has its own visual.
 - [ ] Sky/time-of-day follows the mood map; the ascent to space is one continuous shot (if the story uses it).

@@ -29,6 +29,8 @@ spoken ("three hundred"), no abbreviations, no emoji, no brackets.
 - Sounds: top-level `"sfx"` with refs into the script, as in the example (beds take `"until"`, one-shots don't).
 - Captions are drawn by the engine from the voice; `"emphasis"` lists the few words shown in red.
 - Keep `"dof"` off unless a close-up needs it (it doubles that shot's render time).
+- Angles (the style bible's rules): every wide shot shows the horizon; aerials are 3/4 views, never straight
+  top-down (mark a deliberate look down into a pit `"topDown": true`); a giant is shot from low, looking up.
 
 ## The vocabulary (from the engine's lib/)
 $vocab

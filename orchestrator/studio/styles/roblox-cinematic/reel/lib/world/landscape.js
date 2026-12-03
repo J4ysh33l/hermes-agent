@@ -1,5 +1,6 @@
 // The shared background every outdoor world sits in: rolling patchwork terrain, roads with traffic, farms
-// (cottages, barns, silos, windmills), forest clusters, snowy mountains, three cloud layers, birds.
+// (cottages, barns, silos, windmills), forest clusters, pale lilac snowy mountains on the horizon, birds. Clouds are
+// painted in the sky dome (sky.js); 3D cloud layers only on request (o.clouds), since in low shots they read as balloons.
 // Worlds call landscape() with their own flat zones and roads; nothing here is specific to one story.
 import { THREE, Kit, makeRng } from "../core.js";
 import { makeHeight, terrain, mountains, forest, road } from "../terrain.js";
@@ -57,12 +58,13 @@ export function landscape(ctx, o = {}) {
   const rows = [];
   for (const pts of roads) for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], L = Math.hypot(x1 - x0, z1 - z0), nx = (z1 - z0) / L, nz = -(x1 - x0) / L; for (let d = 10; d < L; d += 22) for (const s of [-1, 1]) { const x = x0 + (x1 - x0) * d / L + nx * s * 16, z = z0 + (z1 - z0) * d / L + nz * s * 16; if (!inZone(x, z, 6)) rows.push({ x, z, kind: "round" }); } }
   if (rows.length) group.add(forest({ seed: seed + 2, list: rows, heightAt, scale: [0.9, 1.2] }));
-  if (o.mountains !== false) group.add(mountains({ seed: seed + 3, count: o.mountainCount ?? 18, r: o.mountainR ?? [1700, 2700], h: o.mountainH ?? [220, 520] }));
-  // clouds: far horizon bank, mid cumulus, high small puffs
+  // every wide shot shows the horizon with mountains (kit rule): close enough to read through the far haze (700–2600)
+  if (o.mountains !== false) group.add(mountains({ seed: seed + 3, count: o.mountainCount ?? 28, r: o.mountainR ?? [1200, 2100], h: o.mountainH ?? [140, 340] }));
+  // 3D clouds (opt-in, o.clouds = { far, mid, high } counts): far horizon bank, mid cumulus, high small puffs
   const cl = o.clouds ?? {};
-  group.add(cloudLayer(ctx.sky, { seed: seed + 4, count: cl.far ?? 26, r: [2300, 3400], y: [120, 260], s: [110, 200], stretch: 1.8 }));
-  group.add(cloudLayer(ctx.sky, { seed: seed + 5, count: cl.mid ?? 26, r: [450, 1900], y: [200, 340], s: [30, 70] }));
-  group.add(cloudLayer(ctx.sky, { seed: seed + 6, count: cl.high ?? 18, r: [300, 2200], y: [420, 620], s: [20, 40], stretch: 1.4 }));
+  if (cl.far) group.add(cloudLayer(ctx.sky, { seed: seed + 4, count: cl.far, r: [2300, 3400], y: [120, 260], s: [110, 200], stretch: 1.8 }));
+  if (cl.mid) group.add(cloudLayer(ctx.sky, { seed: seed + 5, count: cl.mid, r: [450, 1900], y: [200, 340], s: [30, 70] }));
+  if (cl.high) group.add(cloudLayer(ctx.sky, { seed: seed + 6, count: cl.high, r: [300, 2200], y: [420, 620], s: [20, 40], stretch: 1.4 }));
   if (o.traffic !== false && roads.length) life.push(traffic({ seed: seed + 7, paths: roads, count: o.cars ?? 14, heightAt, speed: 10 }));
   life.push(birds({ seed: seed + 8, count: 12, center: o.birdCenter ?? [0, 70, 0], radius: 110 }));
   for (const l of life) group.add(l.object);

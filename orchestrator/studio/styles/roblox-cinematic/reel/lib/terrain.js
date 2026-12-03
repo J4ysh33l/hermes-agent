@@ -2,7 +2,9 @@
 // snow-capped mountains, clustered forests (lollipop trees, conifers, bushes), roads. All static: merged or instanced.
 import { THREE, makeRng, fbm, noise2, tex, withCloudShadow, Kit, M, mat, U } from "./core.js";
 
-const FIELD = ["#6bd66b", "#7fe07a", "#5fcb64", "#e9e58a", "#bdb2f0", "#8fe08a", "#a8e070", "#6bd66b", "#c9b8f4", "#f0e48a"];
+// field colours from the style kit (demo/scene.js): greens, pale yellow-green, lilac
+const FIELD = ["#3dbb45", "#58cc48", "#33ad42", "#c6dc45", "#9e8ae6", "#6fd245", "#48c455"];
+const HEDGE = "#2f8f3c"; // the dark base that shows between fields as hedgerows
 
 // flat zones: [{x, z, w, d, h}] rectangles (h = height, default 0) or [{x, z, r, h}] circles; hills fade in beyond `fade`
 export function makeHeight({ seed = 3, zones = [], amp = 34, far = 150, fade = 140, scale = 0.0042 } = {}) {
@@ -30,7 +32,7 @@ export function makeHeight({ seed = 3, zones = [], amp = 34, far = 150, fade = 1
 function patchworkTexture(seed, size) {
   return tex(`patchwork:${seed}`, 2048, 2048, (g, w, h) => {
     const r = makeRng(seed);
-    g.fillStyle = "#58c05c"; g.fillRect(0, 0, w, h);
+    g.fillStyle = HEDGE; g.fillRect(0, 0, w, h);
     // fields: rows of rectangles with jittered widths, a few rotated districts
     for (let pass = 0; pass < 2; pass++) {
       g.save();
@@ -41,7 +43,10 @@ function patchworkTexture(seed, size) {
         while (x < (pass ? 1500 : w)) {
           const rw = r.range(30, 110), c = r.pick(FIELD);
           g.fillStyle = c; g.fillRect(x + 1.5, y + 1.5, rw - 3, rh - 3);
-          if (r() < 0.22) { g.strokeStyle = "rgba(0,0,0,.07)"; g.lineWidth = 1.2; for (let k = x + 4; k < x + rw - 3; k += 5) { g.beginPath(); g.moveTo(k, y + 3); g.lineTo(k, y + rh - 3); g.stroke(); } }
+          // crop rows on every field (kit: a stripe texture on all tiles), across or along the field
+          g.fillStyle = "rgba(0,0,0,.07)";
+          if (r() < 0.5) for (let k = x + 3; k < x + rw - 3; k += 5) g.fillRect(k, y + 2, 2, rh - 4);
+          else for (let k = y + 3; k < y + rh - 3; k += 5) g.fillRect(x + 2, k, rw - 4, 2);
           if (r() < 0.12) { g.fillStyle = "rgba(255,255,255,.18)"; g.fillRect(x + 4, y + 4, rw - 8, rh - 8); }
           x += rw;
         }
@@ -50,7 +55,7 @@ function patchworkTexture(seed, size) {
       g.restore();
     }
     // hedge lines + noise speckle
-    g.strokeStyle = "rgba(40,110,50,.55)"; g.lineWidth = 2.2;
+    g.strokeStyle = "rgba(35,105,48,.6)"; g.lineWidth = 2.2;
     for (let i = 0; i < 70; i++) { g.beginPath(); const x0 = r() * w, y0 = r() * h; g.moveTo(x0, y0); g.lineTo(x0 + r.range(-300, 300), y0 + r.range(-40, 40)); g.stroke(); }
     const img = g.getImageData(0, 0, w, h), d = img.data;
     for (let i = 0; i < d.length; i += 4) { const n = ((((i >> 2) * 2654435761) >>> 0) % 1000 / 1000 - 0.5) * 10; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
@@ -86,7 +91,8 @@ export function terrain({ seed = 3, size = 9000, seg = 180, heightAt, center = [
 // low-poly mountains with snow caps and green feet (one merged flat-shaded mesh)
 export function mountains({ seed = 5, count = 14, r = [1500, 2400], h = [260, 620], center = [0, 0], arc = [0, Math.PI * 2], snow = 0.55 } = {}) {
   const rng = makeRng(seed), kit = new Kit({ castShadow: false });
-  const rock = new THREE.Color(0x9a94c8), rock2 = new THREE.Color(0x8486b8), green = new THREE.Color(0x5cb85a), white = new THREE.Color(0xffffff);
+  // pale lilac rock (kit)
+  const rock = new THREE.Color(0xc3c8e6), rock2 = new THREE.Color(0xb3b6dc), green = new THREE.Color(0x5cb85a), white = new THREE.Color(0xffffff);
   for (let i = 0; i < count; i++) {
     const a = arc[0] + (arc[1] - arc[0]) * (i + rng() * 0.8) / count, d = rng.range(r[0], r[1]), hh = rng.range(h[0], h[1]), rad = hh * rng.range(1.0, 1.6);
     const geo = new THREE.IcosahedronGeometry(1, 2), p = geo.attributes.position;
