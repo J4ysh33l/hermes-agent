@@ -71,6 +71,21 @@ class Rules(unittest.TestCase):
                              ["HR/2027/1/0161", "HR/2026/11/0160"])
             self.assertEqual(reg.last, 159)
 
+    def test_a_month_alone_is_shown_as_the_month(self):
+        today = date(2026, 12, 3)
+        people, problems = certificate.parse(
+            "Name: A One\nPosition: Data Analyst\nStart: Dec 2025\nEnd: 03/12/2026\n"
+            "Name: B Two\nPosition: ML Intern\nStart: 09/03/2026\nEnd: June 2026\n"
+            "Name: C Three\nPosition: SWE\nMonths: June - Dec 2026", today)
+        self.assertEqual(problems, [])
+        a, b, c = people
+        self.assertEqual((a.start, a.start_text, a.end_text), (date(2025, 12, 1), "December 2025", "3 December 2026"))
+        self.assertEqual((b.start_text, b.end, b.end_text), ("9 March 2026", date(2026, 6, 30), "June 2026"))
+        self.assertEqual((c.start_text, c.end, c.end_text), ("June 2026", today, "December 2026"))
+        self.assertIn("from December 2025 to 3 December 2026", certificate.paragraph(a, "X"))
+        _p, later = certificate.parse("Name: D\nPosition: SWE\nStart: June 2026\nEnd: Jan 2027", today)
+        self.assertTrue(any("has not come yet" in p for p in later))
+
     def test_fill_escapes_and_a_template_without_a_field_stops(self):
         out = certificate.fill(SVG, "HR/2026/11/0160", "A & B", "x < y")
         self.assertIn("A &amp; B", out)
@@ -122,7 +137,7 @@ class Chat(unittest.TestCase):
         self.assertIn("Ref.No HR/2026/11/0161", shown)
         self.assertIn("HR/2026/11/0160", self.filled[0])
         self.assertIn("Kushagra", self.filled[0])
-        self.assertIn("Sent 1 of 1 certificates", self.hr("certificate yes"))
+        self.assertIn("Sent 1 of 1 certificate emails", self.hr("certificate yes"))
         mail = self.mails[0]
         self.assertEqual(mail["attachments"][0]["name"], "Experience Certificate - Kushagra.pdf")
         self.assertEqual(mail["ccRecipients"], [{"emailAddress": {"address": "boss@co.com"}}])

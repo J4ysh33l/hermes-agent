@@ -18,10 +18,10 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "orchestrator/brief/tests"))
 
-import docx  # noqa: E402
-from fakes import FakeHttp, http_error  # noqa: E402
+import docx
+from fakes import FakeHttp, http_error
 
-from orchestrator.hr import certificate, chat, docfill, leaving  # noqa: E402
+from orchestrator.hr import certificate, chat, docfill, leaving
 
 TODAY = date(2026, 11, 19)
 NOW = 1_795_000_000.0  # 2026-11-18 in India
@@ -215,11 +215,28 @@ class Flows(unittest.TestCase):
         self.assertIn("Experience Certificate - Kushagra.pdf + Relieving Letter - Kushagra.pdf", shown)
         self.assertIn("18 November 2026 HR/2026/11/0001 Kushagra SDE Intern 1 August 2025 31 August 2026 his him",
                       self.docs[0])
-        self.assertIn("Sent 1 of 1 certificates", self.hr("certificate yes"))
+        self.assertIn("Sent 1 of 1 certificate emails", self.hr("certificate yes"))
         mail = self.mails[0]
         self.assertEqual([a["name"] for a in mail["attachments"]],
                          ["Experience Certificate - Kushagra.pdf", "Relieving Letter - Kushagra.pdf"])
         self.assertIn("experience certificate and relieving letter", mail["body"]["content"])
+
+    def test_two_roles_two_certificates_one_relieving_letter_one_mail(self):
+        shown = self.hr("certificate Name: Shivam\nPosition: SWE Intern\nStart: March 2026\nEnd: May 2026\n"
+                        "Email: s@example.com\nName: Shivam\nPosition: Software Engineer\nStart: June 2026\n"
+                        "End: October 2026\nEmail: s@example.com")
+        self.assertIn("File: Experience Certificate - Shivam (SWE Intern).pdf (in one email with Ref.No "
+                      "HR/2026/11/0002)", shown)
+        self.assertEqual(len(self.docs), 1)  # relieved once, from the last role
+        self.assertIn("Software Engineer June 2026 31 October 2026", self.docs[0])
+        self.assertIn("Sent 1 of 1 certificate emails", self.hr("certificate yes"))
+        self.assertEqual(len(self.mails), 1)
+        mail = self.mails[0]
+        self.assertEqual([a["name"] for a in mail["attachments"]],
+                         ["Experience Certificate - Shivam (SWE Intern).pdf",
+                          "Experience Certificate - Shivam (Software Engineer).pdf", "Relieving Letter - Shivam.pdf"])
+        self.assertIn("experience certificates and relieving letter", mail["body"]["content"])
+        self.assertIn("SWE Intern and Software Engineer", mail["body"]["content"])
 
 
 if __name__ == "__main__":
