@@ -110,14 +110,15 @@ export function createEngine({ scale = 1, msaa = 0 } = {}) {
   }
 
   let frameSeed = 0;
+  const OFF = typeof window !== "undefined" && window.__POST_OFF; // review stills: no bloom, no DOF (grade and tone stay)
   function render() {
     renderer.setRenderTarget(rt);
     renderer.render(scene, camera);
     api.lastInfo = { calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
-    if (bloom.strength > 0) bloom.render(renderer, null, rt, 0, false);
+    if (bloom.strength > 0 && !OFF) bloom.render(renderer, null, rt, 0, false);
     for (const k of Object.keys(post)) uniforms[k].value = post[k];
     uniforms.near.value = camera.near; uniforms.far.value = camera.far; uniforms.seed.value = (frameSeed++ % 97) * 1.37;
-    uniforms.maxBlur.value = post.maxBlur * scale;
+    uniforms.maxBlur.value = OFF ? 0 : post.maxBlur * scale;
     renderer.setRenderTarget(null);
     quad.render(renderer);
   }

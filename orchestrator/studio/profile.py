@@ -9,6 +9,9 @@ from the one it ``extends`` (``default`` unless named), so a page can be three l
 - ``writing`` and ``elements`` are for the script → storyboard step: format, hooks, humour, words to avoid,
   example scripts; and whether music, sound effects, b-roll and memes are off, allowed when they help
   (``auto``) or always used.
+- ``render`` picks the renderer: ``remotion`` (Path 1, the default) or ``reel`` (the page's three.js style in
+  ``styles/<name>/reel``), how Claude is reached for it (``claude_via``, "" = studio.claude_via), the critic's
+  rubric and reference frames, and the reel's render settings (DOF default, preview size, workers).
 """
 
 from __future__ import annotations
@@ -100,6 +103,10 @@ SCHEMA: dict[str, dict[str, Callable[[str, Any], Any]]] = {
                 "avoid": _texts, "examples": _texts, "seconds": _number(10, 180)},
     "elements": {"music": USE, "music_query": _text, "sfx": USE, "broll": USE, "memes": USE,
                  "scenes": _texts},
+    # which renderer makes this page's videos, and the three.js reel's own settings (Path 1 ignores the rest)
+    "render": {"engine": _choice("remotion", "reel"), "claude_via": _choice("", "handoff", "api", "auto"),
+               "critique": _text, "references": _texts, "dof": _flag, "preview": _choice("540x960"),
+               "workers": _number(1, 8)},
 }
 RENDERED = ("theme", "motion", "captions")
 

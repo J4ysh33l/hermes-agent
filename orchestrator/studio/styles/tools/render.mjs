@@ -1,6 +1,9 @@
 // Parallel, shot-cached frame renderer for the three.js reels.
 //
-//   node orchestrator/studio/styles/tools/render.mjs <page-dir> --out silent.mp4 [--workers 3] [--force 2,5] [--quality 0.93] [--preview] [--shots file.json]
+//   node orchestrator/studio/styles/tools/render.mjs <page-dir> --out silent.mp4 [--workers 3] [--force 2,5] [--quality 0.93] [--preview] [--shots file.json] [--data dir]
+//
+// --post off: no bloom and no DOF (pages read window.__POST_OFF): the quick review tier; it has its own cache key.
+// --data: a job's own folder (shots.json, audio/words.json, cache/) rendered with the style's page; default the page dir.
 //
 // --preview renders 540×960 (half size, ~4× faster) into its own cache (cache/preview/), for review/approval;
 // the full 1080×1920 render (cache/shots/) runs once, at the end, on the user's word.
@@ -29,13 +32,15 @@ const OUT = path.resolve(opt('out', path.join(dir, 'silent.mp4')));
 const WORKERS = Math.max(1, +opt('workers', 3));
 const FORCE = new Set((opt('force', '') || '').split(',').filter(Boolean).map(Number));
 const PREVIEW = args.includes('--preview'), SCALE = PREVIEW ? 0.5 : 1;
+const POST_OFF = opt('post', 'on') === 'off';
 const Q = +opt('quality', PREVIEW ? 0.9 : 0.93);
-const SHOTS_FILE = path.resolve(opt('shots', path.join(dir, 'shots.json')));
+const DATA = path.resolve(opt('data', dir));
+const SHOTS_FILE = path.resolve(opt('shots', path.join(DATA, 'shots.json')));
 const LAUNCH = { args: ['--allow-file-access-from-files', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] };
 const sha = (s) => crypto.createHash('sha1').update(s).digest('hex');
 const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
 
-const words = read(path.join(dir, 'audio/words.json')) || '[]';
+const words = read(path.join(DATA, 'audio/words.json')) || '[]';
 const shotsJson = read(SHOTS_FILE) || 'null';
 // everything but shots.json (page + the whole lib/ tree): a change here can affect every frame
 const codeFiles = (d, rel = '') => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
@@ -43,16 +48,20 @@ const codeFiles = (d, rel = '') => fs.readdirSync(d, { withFileTypes: true }).fl
     : /\.(js|html|css)$/.test(e.name) && !/\.[cm]js$/.test(e.name) ? [rel + e.name] : []);
 // …and shots.json's top level (world, cast, giants, vehicles, props): shared by every shot
 const docTop = (() => { try { const d = JSON.parse(shotsJson); delete d.shots; return JSON.stringify(d); } catch { return ''; } })();
-// the shared helpers the pages import (tools/*.js, e.g. timing.js) count as page code too
-const toolFiles = fs.readdirSync(path.dirname(new URL(import.meta.url).pathname)).filter((f) => /\.js$/.test(f)).sort();
+// the shared code the pages import counts as page code too: tools/*.js (timing.js), reel/look/ and reel/lib/
+// (toon, post, the asset loader and catalog.json)
+const TOOLS_DIR = path.dirname(new URL(import.meta.url).pathname), REEL = path.resolve(TOOLS_DIR, '../../reel');
+const shared = [...fs.readdirSync(TOOLS_DIR).filter((f) => /\.js$/.test(f)).map((f) => path.join(TOOLS_DIR, f)),
+  ...['look', 'lib'].flatMap((d) => fs.existsSync(path.join(REEL, d))
+    ? fs.readdirSync(path.join(REEL, d)).filter((f) => /\.(js|json)$/.test(f)).map((f) => path.join(REEL, d, f)) : [])].sort();
 const pageHash = sha(codeFiles(dir).sort().map((f) => f + read(path.join(dir, f))).join('\n')
-  + toolFiles.map((f) => f + read(path.join(path.dirname(new URL(import.meta.url).pathname), f))).join('\n') + words + docTop);
+  + shared.map((f) => f + read(f)).join('\n') + words + docTop);
 
 async function openPage(browser) {
   const p = await browser.newPage({ viewport: { width: 1080 * SCALE, height: 1920 * SCALE } });
   p.on('pageerror', (e) => console.error('PAGEERR', e.message));
   p.on('console', (m) => m.type() === 'error' && console.error('CONSOLE', m.text()));
-  await p.addInitScript(`window.__WORDS=${words}; window.__SHOTS=${shotsJson}; window.__SCALE=${SCALE};`);
+  await p.addInitScript(`window.__WORDS=${words}; window.__SHOTS=${shotsJson}; window.__SCALE=${SCALE}; window.__POST_OFF=${POST_OFF};`);
   await p.goto('file://' + path.join(dir, 'index.html'));
   await p.evaluate('window.ready');
   return p;
@@ -72,8 +81,8 @@ async function openPage(browser) {
   for (let i = 0; i < frames; i++) shots[owner(i)].frames.push(i);
   for (const s of shots) {
     const { frames: _f, k: _k, ...spec } = s;
-    s.key = sha(pageHash + JSON.stringify(spec) + JSON.stringify([s.frames[0], s.frames.at(-1), size, Q])).slice(0, 16);
-    s.dir = path.join(dir, PREVIEW ? 'cache/preview' : 'cache/shots', `${String(s.k).padStart(2, '0')}-${s.key}`);
+    s.key = sha(pageHash + JSON.stringify(spec) + JSON.stringify([s.frames[0], s.frames.at(-1), size, Q, ...(POST_OFF ? ['post off'] : [])])).slice(0, 16);
+    s.dir = path.join(DATA, PREVIEW ? 'cache/preview' : 'cache/shots', `${String(s.k).padStart(2, '0')}-${s.key}`);
     s.cached = !FORCE.has(s.k) && fs.existsSync(path.join(s.dir, '.done'));
   }
   const todo = shots.filter((s) => !s.cached && s.frames.length);
@@ -102,7 +111,7 @@ async function openPage(browser) {
   await Promise.all(browsers.map((b) => b.close()));
 
   // assemble: one numbered symlink per frame, then encode
-  const seq = path.join(dir, PREVIEW ? 'cache/seq-preview' : 'cache/seq');
+  const seq = path.join(DATA, PREVIEW ? 'cache/seq-preview' : 'cache/seq');
   fs.rmSync(seq, { recursive: true, force: true }); fs.mkdirSync(seq, { recursive: true });
   for (const s of shots) for (const i of s.frames)
     fs.symlinkSync(path.join(s.dir, `${String(i).padStart(5, '0')}.jpg`), path.join(seq, `${String(i).padStart(5, '0')}.jpg`));

@@ -94,3 +94,17 @@ def test_check_finds_broken_refs_order_and_repeats(tmp_path):
     assert any('no word \'loud\' in line "l2"' in e for e in rep.errors)
     assert any("not after shot" in e for e in rep.errors)
     assert any("l9" in e and "no such line" in e for e in rep.errors)
+
+
+def test_reel_captions_keep_path_1s_paging_rules():
+    """tools/captions.js is a copy of remotion/src/Captions.tsx's paging: same constants, weak words and costs."""
+    import re
+    js = (STYLES / "tools/captions.js").read_text()
+    tsx = (STYLES.parent / "remotion/src/Captions.tsx").read_text()
+    grab = lambda src, pat: re.search(pat, src, re.S).group(1)  # noqa: E731
+    for pat in (r"const GAP = ([\d.]+)", r"const HARD = (/.+?/);", r"const SOFT = (/.+?/);"):
+        assert grab(js, pat) == grab(tsx, pat), pat
+    words = lambda src: set(re.findall(r'"(\w+)"', grab(src, r"const WEAK = new Set\(\[(.+?)\]\)")))  # noqa: E731
+    assert words(js) == words(tsx)
+    cost = lambda src: re.sub(r"\s+|\.text|\.w|: Word\[\]|: number", "", grab(src, r"return (1 \+ .+?);"))  # noqa: E731
+    assert cost(js) == cost(tsx)

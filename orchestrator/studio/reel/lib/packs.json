@@ -1,0 +1,95 @@
+{
+  "about": "Asset packs the reel library is built from (tools/assets.mjs). Each is a public git repo at a pinned commit; only the listed folders are taken. kind: character (rigged, animated), prop, set (buildings/ground pieces). rig: characters sharing a skeleton keep their animation clips once, in assets/rigs/<rig>.glb (the loader applies them by bone name).",
+  "packs": {
+    "kaykit-adventurers": {
+      "repo": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
+      "commit": "672074b73ba276876a19e8816ecdc5241817ab47",
+      "take": [
+        {
+          "dir": "addons/kaykit_character_pack_adventures/Characters/gltf",
+          "kind": "character",
+          "rig": "kaykit"
+        },
+        {
+          "dir": "addons/kaykit_character_pack_adventures/Assets/gltf",
+          "kind": "prop"
+        }
+      ]
+    },
+    "kaykit-skeletons": {
+      "repo": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Skeletons-1.0",
+      "commit": "15b62b9bad122f72926c10fb14d622c73819fa54",
+      "take": [
+        {
+          "dir": "addons/kaykit_character_pack_skeletons/Characters/gltf",
+          "kind": "character",
+          "rig": "kaykit"
+        },
+        {
+          "dir": "addons/kaykit_character_pack_skeletons/Assets/gltf",
+          "kind": "prop"
+        }
+      ]
+    },
+    "kaykit-city": {
+      "repo": "https://github.com/KayKit-Game-Assets/KayKit-City-Builder-Bits-1.0",
+      "commit": "63976910ca04d16f0fc531b9c614244be8128713",
+      "take": [
+        {
+          "dir": "addons/kaykit_city_builder_bits/Assets/gltf",
+          "kind": "set"
+        }
+      ]
+    },
+    "kaykit-furniture": {
+      "repo": "https://github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0",
+      "commit": "96d5930a8dbdb363409bbc2d3341718b00e17c9c",
+      "take": [
+        {
+          "dir": "addons/kaykit_furniture_bits/Assets/gltf",
+          "kind": "prop"
+        }
+      ]
+    },
+    "kaykit-restaurant": {
+      "repo": "https://github.com/KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0",
+      "commit": "153c8a7535b48237854cb54ff6890679f8c574d1",
+      "take": [
+        {
+          "dir": "addons/kaykit_restaurant_bits/Assets/gltf",
+          "kind": "prop"
+        }
+      ]
+    },
+    "kaykit-dungeon": {
+      "repo": "https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0",
+      "commit": "b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07",
+      "take": [
+        {
+          "dir": "addons/kaykit_dungeon_remastered/Assets/gltf",
+          "kind": "set"
+        }
+      ]
+    },
+    "kenney-platformer": {
+      "repo": "https://github.com/KenneyNL/Starter-Kit-3D-Platformer",
+      "commit": "3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0",
+      "take": [
+        {
+          "dir": "models",
+          "kind": "prop"
+        }
+      ]
+    },
+    "kenney-city": {
+      "repo": "https://github.com/KenneyNL/Starter-Kit-City-Builder",
+      "commit": "4535092b740b378b700efd9df9e27a631815b84a",
+      "take": [
+        {
+          "dir": "models",
+          "kind": "set"
+        }
+      ]
+    }
+  }
+}

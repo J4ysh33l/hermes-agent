@@ -1,5 +1,7 @@
 // Contact sheet: the middle frame of every shot → <out>.jpg (frames kept in <out>.d/).
-//   node orchestrator/studio/styles/tools/stills.mjs <page-dir> <out.jpg> [--preview] [--only 3,5,9] [--at 1.2,4.5] [--u 0.5] [--cols 6]
+//   node orchestrator/studio/styles/tools/stills.mjs <page-dir> <out.jpg> [--preview] [--only 3,5,9] [--at 1.2,4.5] [--u 0.5] [--cols 6] [--data dir] [--post off]
+// --data: shots.json and audio/ from a job's folder (default the page dir). --post off: no post effects (the pages read
+// window.__POST_OFF), for quick review stills.
 // --preview renders at 540×960 (fast); --u picks the point inside each shot (0 = cut, 1 = end).
 import { chromium } from 'playwright';
 import fs from 'node:fs';
@@ -8,12 +10,13 @@ import { spawnSync } from 'node:child_process';
 (async () => {
   const args = process.argv.slice(2), dir = path.resolve(args[0]), out = path.resolve(args[1]);
   const opt = (n, d) => { const i = args.indexOf('--' + n); return i >= 0 ? args[i + 1] : d; };
+  const data = path.resolve(opt('data', dir));
   const scale = args.includes('--preview') ? 0.5 : 1, U = +opt('u', 0.5), only = opt('only'), at = opt('at'), cols0 = +opt('cols', 6);
   const b = await chromium.launch({ args: ['--allow-file-access-from-files', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const p = await b.newPage({ viewport: { width: 1080 * scale, height: 1920 * scale } });
   p.on('pageerror', (e) => console.error('PAGEERR', e.message)); p.on('console', (m) => m.type() === 'error' && console.error('CONSOLE', m.text()));
   const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 'null');
-  await p.addInitScript(`window.__WORDS=${read(dir + '/audio/words.json')}; window.__SHOTS=${read(path.resolve(opt('shots', dir + '/shots.json')))}; window.__SCALE=${scale}; ${opt('init', '')}`);
+  await p.addInitScript(`window.__WORDS=${read(data + '/audio/words.json')}; window.__SHOTS=${read(path.resolve(opt('shots', data + '/shots.json')))}; window.__SCALE=${scale}; window.__POST_OFF=${opt('post', 'on') === 'off'}; ${opt('init', '')}`);
   await p.goto('file://' + dir + '/index.html'); await p.evaluate('window.ready');
   const meta = await p.evaluate('window.META');
   let picks = meta.shots.map((s, k) => ({ k, t: s.start + (s.end - s.start) * U }));

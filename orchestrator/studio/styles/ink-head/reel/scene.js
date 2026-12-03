@@ -2,12 +2,10 @@
 // Adapted for Hermes: words come from window.__WORDS (render.cjs injects audio/words.json over file://), window.__SCALE
 // gives the 540x960 preview, and the duration follows the narration. Kit original: ../references/kit-demo/scene.js.
 import * as THREE from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { toon, outlineMat, outlined as hull, INK } from "../../../reel/look/toon.js";
+import { makePost } from "../../../reel/look/post.js";
 import { refTime } from "../../tools/timing.js";
+import { pages } from "../../tools/captions.js";
 
 const DOC = window.__SHOTS || {};
 const W = 1080, H = 1920, FPS = 30, VO_OFFSET = DOC.voOffset ?? 0.3, SC = window.__SCALE || 1, RW = Math.round(W * SC), RH = Math.round(H * SC);
@@ -27,8 +25,6 @@ const glCanvas = document.createElement("canvas");
 const renderer = new THREE.WebGLRenderer({ canvas: glCanvas, antialias: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1);
 renderer.setSize(RW, RH, false);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -36,33 +32,16 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0c0806);
 scene.fog = new THREE.Fog(0x140d08, 3, 20);
 const camera = new THREE.PerspectiveCamera(45, W / H, 0.05, 900);
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const bokeh = new BokehPass(scene, camera, { focus: 2, aperture: 0.004, maxblur: 0.012 });
-composer.addPass(bokeh);
-composer.addPass(new UnrealBloomPass(new THREE.Vector2(RW, RH), 0.5, 0.6, 1.2));
-composer.addPass(new OutputPass());
+// shared post (reel/look/post.js): bloom + optional DOF + vignette + ACES in one EffectPass
+const post = makePost(renderer, scene, camera, { exposure: 1.15, bloom: { intensity: 0.5, radius: 0.6, threshold: 1.2 },
+  vignette: { offset: 0.42, darkness: 0.55 } });
 
 // ---------- materials ----------
-const grad = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
-grad.minFilter = grad.magFilter = THREE.NearestFilter; grad.needsUpdate = true;
-const toon = (color, o = {}) => new THREE.MeshToonMaterial({ color, gradientMap: grad, ...o });
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0, ...o });
-const INK = 0x141210;
 const ink = new THREE.MeshBasicMaterial({ color: INK });
-// inverted-hull outline: push vertices out along normals by a fixed world-ish thickness
-const outlineMat = (thick) => {
-  const m = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
-  m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace("#include <begin_vertex>", `vec3 transformed = position + normal * ${thick.toFixed(4)};`); };
-  m.customProgramCacheKey = () => "outline" + thick; // distinct thickness => distinct program
-  return m;
-};
+// toon + inverted-hull outlines: the shared look (reel/look/toon.js)
 const OUT = outlineMat(0.03), OUT_S = outlineMat(0.008);
-const outlined = (geo, mat, o = OUT) => {
-  const m = new THREE.Mesh(geo, mat); m.castShadow = true;
-  const hull = new THREE.Mesh(geo, o); m.add(hull);
-  return m;
-};
+const outlined = (geo, mat, o = OUT) => hull(geo, mat, o);
 
 // ---------- faces (equirect canvas on the head sphere; front of head = u 0.25) ----------
 const FW = 2048, FH = 1024, K = FW / (2 * Math.PI), FCX = FW / 4, FCY = FH / 2;
@@ -414,11 +393,9 @@ function applyState(t, si, whipYaw = 0) {
   const look = c.look.clone().sub(c.pos).applyAxisAngle(V(0, 1, 0), whipYaw).add(c.pos);
   camera.lookAt(look); camera.fov = c.fov;
   fill.position.copy(camera.position).add(V(-1.5, 2, 0)); fill.target.position.copy(look); camera.updateProjectionMatrix();
-  bokeh.enabled = !!s.dof;
-  if (s.dof) {
-    bokeh.uniforms.focus.value = camera.position.distanceTo(c.focus || look);
-    bokeh.uniforms.aperture.value = s.dof.aperture; bokeh.uniforms.maxblur.value = s.dof.maxblur;
-  }
+  // DOF only where a shot asks; BokehPass's blur saturated maxblur/aperture metres from focus → focusRange
+  post.setDof(!!s.dof, s.dof && { focus: camera.position.distanceTo(c.focus || look),
+    range: s.dof.range ?? s.dof.maxblur / s.dof.aperture, bokeh: (s.dof.bokeh ?? 3) * SC });
 }
 
 // ---------- 2D overlays ----------
@@ -426,7 +403,7 @@ const out = document.getElementById("out"), ctx = out.getContext("2d");
 out.width = RW; out.height = RH; // 2D overlays draw in 1080x1920 space (setTransform below)
 function drawShot(t, si, { alpha = 1, whipYaw = 0, smear = 0 } = {}) {
   applyState(t, si, whipYaw);
-  composer.render();
+  post.render();
   ctx.save(); ctx.globalAlpha = alpha;
   if (smear > 0) { // directional motion blur: running average of shifted copies
     const N = 10, span = 320 * smear;
@@ -444,23 +421,9 @@ function speedLines(i, k) {
   }
   ctx.restore();
 }
-function vignette() {
-  const g = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.62);
-  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(0,0,0,0.38)");
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-}
-// captions: 1–3 word cards, instant swap, white + black stroke, centred at 70 % height
-const SHORT = new Set(["a", "an", "the", "to", "into", "of", "in", "on", "and", "your", "so", "them", "one"]);
-function chunk(words) {
-  const res = []; let cur = [];
-  const flush = () => { if (cur.length) res.push({ text: cur.map((w) => w.w).join(" "), t: cur[0].t }); cur = []; };
-  for (const w of words) {
-    const allShort = cur.every((c) => SHORT.has(c.w.toLowerCase()));
-    if (cur.length && (cur.length >= (allShort ? 3 : 2) || (SHORT.has(w.w.toLowerCase()) && !allShort))) flush();
-    cur.push(w); if (/[.,?!]$/.test(w.w)) flush();
-  }
-  flush(); return res;
-}
+// captions: 1–3 word cards, instant swap, white + black stroke, centred at 70 % height. The words on each card follow
+// Path 1's rules (tools/captions.js `pages`, the same as remotion/src/Captions.tsx), so both paths break alike.
+const chunk = (words) => pages(words, DOC.captions?.words ?? 3).map((p) => ({ text: p.map((w) => w.w).join(" "), t: p[0].t }));
 function drawCaption(t) {
   const now = t - VO_OFFSET; let c = null;
   for (const k of CHUNKS) if (k.t <= now) c = k;
@@ -480,7 +443,6 @@ window.renderFrame = (i) => {
   else if (next && next.in === "whip" && next.start - t < WHIP_OUT) { const k = 1 - (next.start - t) / WHIP_OUT; drawShot(t, si, { whipYaw: -0.7 * k * k, smear: k }); }
   else drawShot(t, si);
   if (si === 3 && t >= T.ran) speedLines(i, clamp01((t - T.ran) / 0.1));
-  vignette();
   if (s.in === "flash" && lt < 3 / FPS) { ctx.fillStyle = `rgba(255,255,255,${0.85 - lt * FPS * 0.3})`; ctx.fillRect(0, 0, W, H); }
   drawCaption(t);
 };

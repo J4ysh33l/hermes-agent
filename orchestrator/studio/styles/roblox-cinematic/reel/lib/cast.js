@@ -213,6 +213,9 @@ export function pose(av, name = "idle", t = 0, k = {}) {
   if (u.phone) u.phone.visible = name === "phone" || !!k.phone;
 }
 const LOOK = { down: 0.55, level: 0, up: -0.95, upish: -0.45 };
+// the names pose() and headAngle() take (vocab.js lists them for the shot checker)
+export const POSES = ["idle", "walk", "run", "wave", "point", "flail", "armsUp", "shrug", "crouch", "sit", "phone", "handsHips", "slam", "hide"];
+export const HEADS = Object.keys(LOOK);
 export const headAngle = (v) => (typeof v === "number" ? v : LOOK[v ?? "level"] ?? 0);
 // apply a shot's actor spec: {pos, rot, pose, head, headTo, headAt, headDur, turn, face, faceTo, faceAt, walk, rate}
 export function applyActor(av, spec, t, u) {

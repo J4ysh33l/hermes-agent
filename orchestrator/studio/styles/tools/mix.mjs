@@ -16,7 +16,7 @@ import { refTime } from './timing.js';
 const R = 48000;
 const stereo = (g) => g.replace(/\[out0\]$/, ',aformat=channel_layouts=stereo[out0]'); // roblox's hits were -ac 2; ink's stay mono
 // kind → (duration of a bed, options) → a lavfi source graph ending in [out0]. One-shots ignore the duration.
-const KINDS = {
+export const KINDS = {
   // roblox-cinematic (was mix.sh)
   drone: (d, o) => `aevalsrc='0.30*sin(2*PI*55*t)*(0.65+0.35*sin(2*PI*0.23*t))+0.22*sin(2*PI*82.41*t+0.4*sin(2*PI*0.11*t))+0.10*sin(2*PI*110.6*t)*(0.5+0.5*sin(2*PI*0.5*t))+0.05*sin(2*PI*164.8*t)|0.30*sin(2*PI*55.3*t)*(0.65+0.35*sin(2*PI*0.21*t))+0.22*sin(2*PI*82.2*t)+0.10*sin(2*PI*110*t)*(0.5+0.5*cos(2*PI*0.5*t))+0.05*sin(2*PI*165.2*t):s=${R}:d=${d}',lowpass=f=700,afade=t=in:d=1.2` +
     (o.swellAt != null ? `,volume='if(gt(t,${o.swellAt.toFixed(3)}),${o.swellGain},1)':eval=frame` : '') + '[out0]',
@@ -32,7 +32,7 @@ const KINDS = {
   rumble: (d) => `anoisesrc=c=brown:d=${d}:r=${R},lowpass=f=140,afade=t=in:d=1.2[out0]`,
   roomtone: (d) => `anoisesrc=c=brown:d=${d}:r=${R},lowpass=f=300[out0]`,
 };
-const BEDS = new Set(['drone', 'trill', 'rumble', 'roomtone']);
+export const BEDS = new Set(['drone', 'trill', 'rumble', 'roomtone']);
 
 export function plan(doc, words, videoSeconds) {
   const vo = doc.voOffset ?? 0, list = [...(doc.sfx || []), ...(doc.shots || []).flatMap((s) => s.sfx || [])];

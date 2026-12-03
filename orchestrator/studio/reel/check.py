@@ -6,10 +6,14 @@ variation_checker / slideshow_risk; also addendum B's validator for Claude's sho
 Errors (the plan can't render as meant): a ref to a line or word the script does not have, cuts out of order, a
 shot shorter than MIN_SHOT. Warnings (it renders, but tends to look like a slideshow): a shot longer than
 MAX_SHOT, the same camera move, world or grade on 3 shots in a row, one move on over half the shots.
-Refs resolve like tools/timing.js: {line, word: index | "the word", nth, offset, edge}."""
+Refs resolve like tools/timing.js: {line, word: index | "the word", nth, offset, edge}.
+When the style's page has a vocab.json (tools/vocab.mjs reads it from lib/), every name a shot uses is checked too:
+moves, eases, grades, world/giant/vehicle/prop types, cast presets, faces, poses, head angles, sound kinds, and
+that shots only point at worlds, cast, giants and vehicles the document defines."""
 
 from __future__ import annotations
 
+import difflib
 import json
 import re
 from dataclasses import dataclass, field
@@ -53,9 +57,74 @@ def resolve(words: list[dict], ref, vo: float = 0.0) -> float:
     return at + vo + float(ref.get("offset", 0))
 
 
-def check(reel: Path, shots_file: Path | None = None) -> Report:
+def _names(rep: Report, vocab: dict, doc: dict) -> None:
+    """Every name in the document against the style's vocabulary (errors: the page would throw or ignore it)."""
+    def one(kind: str, value, where: str) -> None:
+        have = vocab.get(kind)
+        if value is None or have is None or value in have or (kind == "head" and isinstance(value, (int, float))):
+            return
+        near = difflib.get_close_matches(str(value), have, 1, 0.6)
+        rep.errors.append(f'{where}: {kind} "{value}" is not in the library' + (f' (did you mean "{near[0]}"?)' if near
+                          else f" (have: {', '.join(have[:14])}{'…' if len(have) > 14 else ''})"))
+
+    def table(key: str) -> dict:
+        got = doc.get(key) or {}
+        if not isinstance(got, dict):
+            rep.errors.append(f'"{key}" must be an object of name → spec')
+            return {}
+        return got
+
+    worlds = doc.get("worlds") or ({"main": doc["world"]} if doc.get("world") else {})
+    for name, spec in worlds.items():
+        one("world", spec if isinstance(spec, str) else (spec or {}).get("type"), f"world {name}")
+    cast, giants, vehicles = table("cast"), table("giants"), table("vehicles")
+    for name, spec in cast.items():
+        if spec.get("type") is not None:
+            one("cast", spec["type"], f"cast {name}")
+        else:
+            one("preset", spec.get("preset"), f"cast {name}")
+        one("face", spec.get("face"), f"cast {name}")
+    for name, spec in giants.items():
+        one("giant", spec.get("type"), f"giant {name}")
+    for name, spec in vehicles.items():
+        one("vehicle", spec.get("type"), f"vehicle {name}")
+    one("grade", doc.get("grade"), "top level")
+    sounds = list(doc.get("sfx") or [])
+    for n, p in enumerate(doc.get("props") or []):
+        one("prop", p.get("type"), f"prop {n}")
+    for n, s in enumerate(doc.get("shots") or []):
+        where = f'shot {n} "{s.get("name") or s.get("id") or n}"'
+        for kind in ("move", "ease", "grade"):
+            one(kind, s.get(kind), where)
+        if s.get("world") is not None and worlds and s["world"] not in worlds:
+            rep.errors.append(f'{where}: world "{s["world"]}" is not one of the document\'s worlds ({", ".join(worlds)})')
+        for key, defined in (("actors", cast), ("giants", giants), ("vehicles", vehicles)):
+            for name in s.get(key) or {}:
+                if name not in defined:
+                    rep.errors.append(f'{where}: {key} "{name}" is not defined at the top level ({", ".join(defined) or "none"})')
+        for name, a in (s.get("actors") or {}).items():
+            one("pose", a.get("pose"), f"{where} actor {name}")
+            for k in ("face", "faceTo"):
+                one("face", a.get(k), f"{where} actor {name}")
+            for k in ("head", "headTo"):
+                one("head", a.get(k), f"{where} actor {name}")
+        for m, p in enumerate(s.get("props") or []):
+            one("prop", p.get("type"), f"{where} prop {m}")
+        sounds += s.get("sfx") or []
+    for n, e in enumerate(sounds):
+        one("sfx", e.get("kind"), f"sfx {n}")
+        if e.get("until") is not None and vocab.get("bed") and e.get("kind") in vocab.get("sfx", []) and e["kind"] not in vocab["bed"]:
+            rep.errors.append(f'sfx {n}: "{e["kind"]}" is a one-shot; only {", ".join(vocab["bed"])} take "until"')
+
+
+def check(reel: Path, shots_file: Path | None = None, page: Path | None = None) -> Report:
+    """``reel`` holds script.json, shots.json and audio/ (a style's page dir, or a job's copy); ``page`` is the style's
+    page dir when that differs (its vocab.json)."""
     rep = Report()
     doc = json.loads((shots_file or reel / "shots.json").read_text(encoding="utf-8"))
+    vocab_file = (page or reel) / "vocab.json"
+    if vocab_file.is_file():
+        _names(rep, json.loads(vocab_file.read_text(encoding="utf-8")), doc)
     words_file = reel / "audio/words.json"
     words = json.loads(words_file.read_text(encoding="utf-8")) if words_file.is_file() else []
     if not words or "line" not in words[0]:  # no voice yet: the script's words, a nominal 0.4 s apart

@@ -1,0 +1,5 @@
+{ "shots": [
+  { "name": "adventurers, toon + outline, Cheer", "ids": ["kaykit-adventurers/knight", "kaykit-adventurers/mage", "kaykit-adventurers/rogue", "kaykit-adventurers/barbarian"], "anim": "Cheer", "outline": 0.012 },
+  { "name": "skeletons, Idle", "ids": ["kaykit-skeletons/skeleton_warrior", "kaykit-skeletons/skeleton_mage", "kaykit-skeletons/skeleton_rogue", "kaykit-skeletons/skeleton_minion"], "anim": "Idle", "outline": 0.012 },
+  { "name": "props", "ids": ["kaykit-adventurers/sword_1handed", "kaykit-adventurers/shield_round", "kaykit-adventurers/spellbook_open", "kaykit-adventurers/mug_full"], "outline": 0.006 }
+] }

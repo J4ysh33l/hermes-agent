@@ -48,3 +48,9 @@ writing:
 elements:
   music_query: ambient cinematic
   memes: off
+
+render:
+  engine: reel              # styles/roblox-cinematic/reel (three.js on CPU)
+  claude_via: handoff       # the script, shots and stills critique go through your Claude plan (no API key)
+  critique: styles/roblox-cinematic/critique.md
+  references: []            # filled with the curated reference frames (addendum D)

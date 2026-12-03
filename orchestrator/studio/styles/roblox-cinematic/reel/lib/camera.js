@@ -5,7 +5,7 @@
 // Modifiers on any move: shake (amplitude, decays over 0.4 s), snap (target fov reached in 0.15 s), handheld (sway amplitude).
 import { THREE, V3 } from "./core.js";
 
-const EASES = {
+export const EASES = {
   sine: (u) => 0.5 - 0.5 * Math.cos(Math.PI * u),
   linear: (u) => u,
   out: (u) => 1 - Math.pow(1 - u, 3),
