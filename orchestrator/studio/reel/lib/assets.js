@@ -14,7 +14,12 @@ const HERE = new URL(".", import.meta.url);
 
 export class Library {
   constructor(catalog) { this.catalog = catalog; this.cache = new Map(); this.loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); }
-  static async open() { return new Library(await (await fetch(new URL("catalog.json", HERE))).json()); }
+  // catalog.json: the committed packs; catalog.local.json: packs built locally by tools/assets.mjs (absent in a fresh clone)
+  static async open() {
+    const read = async (f) => (await fetch(new URL(f, HERE))).json();
+    const local = await read("catalog.local.json").catch(() => ({}));
+    return new Library({ ...(await read("catalog.json")), ...local });
+  }
   ids(kind) { return Object.keys(this.catalog).filter((k) => !kind || this.catalog[k].kind === kind); }
 
   async gltf(id) {

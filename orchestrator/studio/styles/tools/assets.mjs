@@ -3,7 +3,8 @@
 // Reads orchestrator/studio/reel/lib/packs.json (git repos at pinned commits, the folders to take and their kind),
 // clones each pack into --src (default ~/.cache/hermes-assets; nothing there is committed), optimises every glTF
 // with gltf-transform (dedup, prune, meshopt geometry, WebP textures ≤ 512 px, resampled animation; skinned
-// characters are never simplified) into reel/lib/assets/<pack>/<name>.glb, and writes reel/lib/catalog.json:
+// characters are never simplified) into reel/lib/assets/<pack>/<name>.glb, and writes reel/lib/catalog.json (packs marked inGit, committed with
+// their assets) and catalog.local.json (the rest, gitignored like their assets):
 //   { "<pack>/<name>": { kind, pack, file, tris, size: [x, y, z], animations: [...], rig?, rigFile? } }
 // Characters that share a skeleton ("rig" in packs.json) keep their clips once, in assets/rigs/<rig>.glb.
 // catalog.json is what the shots schema's enums and the pages' loader read, so a new pack is one packs.json entry
@@ -26,8 +27,10 @@ const SRC = path.resolve(opt('src', path.join(os.homedir(), '.cache/hermes-asset
 const ONLY = opt('only', '').split(',').filter(Boolean);
 const CLI = path.resolve(HERE, '../node_modules/.bin/gltf-transform');
 const { packs } = JSON.parse(fs.readFileSync(path.join(LIB, 'packs.json'), 'utf8'));
-const catalogFile = path.join(LIB, 'catalog.json');
-const catalog = fs.existsSync(catalogFile) ? JSON.parse(fs.readFileSync(catalogFile, 'utf8')) : {};
+// catalog.json (committed) lists the inGit packs; catalog.local.json (gitignored) the ones built locally only
+const catalogFile = path.join(LIB, 'catalog.json'), localFile = path.join(LIB, 'catalog.local.json');
+const readJson = (f) => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {};
+const catalog = { ...readJson(catalogFile), ...readJson(localFile) };
 
 await MeshoptDecoder.ready; await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
@@ -83,6 +86,9 @@ for (const [name, pack] of Object.entries(packs)) {
   const bytes = fs.readdirSync(path.join(LIB, 'assets', name)).reduce((a, f) => a + fs.statSync(path.join(LIB, 'assets', name, f)).size, 0);
   console.log(` ${name}: ${Object.values(catalog).filter((c) => c.pack === name).length} assets, ${(bytes / 1e6).toFixed(2)} MB`);
 }
-const sorted = Object.fromEntries(Object.keys(catalog).sort().map((k) => [k, catalog[k]]));
-fs.writeFileSync(catalogFile, JSON.stringify(sorted, null, 0).replace(/\},"/g, '},\n"') + '\n');
-console.log(`catalog: ${Object.keys(sorted).length} assets → ${catalogFile}`);
+for (const [file, inGit] of [[catalogFile, true], [localFile, false]]) {
+  const keys = Object.keys(catalog).filter((k) => !!packs[catalog[k].pack]?.inGit === inGit).sort();
+  const part = Object.fromEntries(keys.map((k) => [k, catalog[k]]));
+  fs.writeFileSync(file, JSON.stringify(part, null, 0).replace(/\},"/g, '},\n"') + '\n');
+  console.log(`catalog: ${keys.length} assets → ${file}`);
+}

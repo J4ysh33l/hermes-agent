@@ -1,5 +1,5 @@
 {
-  "about": "Asset packs the reel library is built from (tools/assets.mjs). Each is a public git repo at a pinned commit; only the listed folders are taken. kind: character (rigged, animated), prop, set (buildings/ground pieces). rig: characters sharing a skeleton keep their animation clips once, in assets/rigs/<rig>.glb (the loader applies them by bone name).",
+  "about": "Asset packs the reel library is built from (tools/assets.mjs). Each is a public git repo at a pinned commit; only the listed folders are taken. kind: character (rigged, animated), prop, set (buildings/ground pieces). rig: characters sharing a skeleton keep their animation clips once, in assets/rigs/<rig>.glb (the loader applies them by bone name). inGit: the pack's built files are committed (props and sets, a few MB); the others are built locally into assets/ and catalog.local.json, both gitignored.",
   "packs": {
     "kaykit-adventurers": {
       "repo": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0",
@@ -39,7 +39,8 @@
           "dir": "addons/kaykit_city_builder_bits/Assets/gltf",
           "kind": "set"
         }
-      ]
+      ],
+      "inGit": true
     },
     "kaykit-furniture": {
       "repo": "https://github.com/KayKit-Game-Assets/KayKit-Furniture-Bits-1.0",
@@ -49,7 +50,8 @@
           "dir": "addons/kaykit_furniture_bits/Assets/gltf",
           "kind": "prop"
         }
-      ]
+      ],
+      "inGit": true
     },
     "kaykit-restaurant": {
       "repo": "https://github.com/KayKit-Game-Assets/KayKit-Restaurant-Bits-1.0",
@@ -59,7 +61,8 @@
           "dir": "addons/kaykit_restaurant_bits/Assets/gltf",
           "kind": "prop"
         }
-      ]
+      ],
+      "inGit": true
     },
     "kaykit-dungeon": {
       "repo": "https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0",
@@ -79,7 +82,8 @@
           "dir": "models",
           "kind": "prop"
         }
-      ]
+      ],
+      "inGit": true
     },
     "kenney-city": {
       "repo": "https://github.com/KenneyNL/Starter-Kit-City-Builder",
@@ -89,7 +93,8 @@
           "dir": "models",
           "kind": "set"
         }
-      ]
+      ],
+      "inGit": true
     }
   }
 }
