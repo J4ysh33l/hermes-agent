@@ -7,7 +7,9 @@
 //   render  the scene into the HDR target (RenderPass, or the engine's own renderer.render)
 //   bokeh   BokehPass (only on shots with DOF)      bloom   UnrealBloomPass
 //   output  OutputPass, or the engine's final full-screen pass (roblox: DOF + grade + tone map in one)
+//   effects pmndrs EffectPass (reel/look/post.js: bloom + DOF + grade + vignette + tone mapping in one)
 //   rest    everything else: scene update, captions, copy to the 2D canvas, JPEG encode
+// --init 'window.__OUTLINE="effect"' runs before the page (switches for comparisons).
 // --skip bloom,bokeh turns those passes into no-ops (for a cross-check by subtraction; the frames look wrong).
 // The syncs cost a little themselves, so the --passes total runs a few % over the plain mean.
 import { chromium } from 'playwright';
@@ -38,12 +40,20 @@ const PASSES = async (skip) => {
       try { return f.apply(this, a); } finally { sync(); sums[label] = (sums[label] || 0) + performance.now() - t0; depth--; }
     };
   };
-  wrap(THREE.WebGLRenderer.prototype, 'render');
+  // WebGLRenderer sets render() per instance, so the page's own renderer is wrapped where it exposes one
+  const own = window.ENGINE?.renderer || window.RENDERER;
+  if (own) { gl = own.getContext(); wrap(own, 'render'); }
   wrap(RenderPass.prototype, 'render');
   wrap(BokehPass.prototype, 'bokeh');
   wrap(UnrealBloomPass.prototype, 'bloom');
   wrap(OutputPass.prototype, 'output');
   wrap(FullScreenQuad.prototype, 'output');
+  // pmndrs/postprocessing (reel/look/post.js): the scene render, then one EffectPass for all the effects
+  try {
+    const pp = await import('postprocessing');
+    wrap(pp.RenderPass.prototype, 'render');
+    wrap(pp.EffectPass.prototype, 'effects');
+  } catch { /* the page has no postprocessing in its import map */ }
 };
 
 (async () => {
@@ -54,7 +64,7 @@ const PASSES = async (skip) => {
   const p = await b.newPage({ viewport: { width: 1080 * scale, height: 1920 * scale } });
   p.on('pageerror', (e) => console.error('PAGEERR', e.message));
   const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 'null');
-  await p.addInitScript(`window.__WORDS=${read(dir + '/audio/words.json')}; window.__SHOTS=${read(path.resolve(opt('shots', dir + '/shots.json')))}; window.__SCALE=${scale};`);
+  await p.addInitScript(`window.__WORDS=${read(dir + '/audio/words.json')}; window.__SHOTS=${read(path.resolve(opt('shots', dir + '/shots.json')))}; window.__SCALE=${scale}; ${opt('init', '')}`);
   const tl = Date.now();
   await p.goto('file://' + dir + '/index.html'); await p.evaluate('window.ready');
   const load = Date.now() - tl;

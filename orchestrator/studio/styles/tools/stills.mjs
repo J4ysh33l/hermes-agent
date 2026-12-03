@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
   const p = await b.newPage({ viewport: { width: 1080 * scale, height: 1920 * scale } });
   p.on('pageerror', (e) => console.error('PAGEERR', e.message)); p.on('console', (m) => m.type() === 'error' && console.error('CONSOLE', m.text()));
   const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 'null');
-  await p.addInitScript(`window.__WORDS=${read(dir + '/audio/words.json')}; window.__SHOTS=${read(path.resolve(opt('shots', dir + '/shots.json')))}; window.__SCALE=${scale};`);
+  await p.addInitScript(`window.__WORDS=${read(dir + '/audio/words.json')}; window.__SHOTS=${read(path.resolve(opt('shots', dir + '/shots.json')))}; window.__SCALE=${scale}; ${opt('init', '')}`);
   await p.goto('file://' + dir + '/index.html'); await p.evaluate('window.ready');
   const meta = await p.evaluate('window.META');
   let picks = meta.shots.map((s, k) => ({ k, t: s.start + (s.end - s.start) * U }));
