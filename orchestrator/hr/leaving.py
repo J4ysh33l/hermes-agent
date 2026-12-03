@@ -162,19 +162,19 @@ def termination_values(p: Leaver, ref: str, today: date) -> dict[str, str]:
 def relieving_values(p: certificate.Person, ref: str, today: date) -> dict[str, str]:
     _he, his, him = certificate.PRONOUNS[p.pronoun]
     return {"date": long_date(today), "ref": ref, "name": p.name, "position": p.position,
-            "start": long_date(p.start), "end": long_date(p.end), "his": his, "him": him}
+            "start": p.start_text, "end": long_date(p.end), "his": his, "him": him}
 
 
-def _safe(name: str) -> str:
+def safe(name: str) -> str:
     return re.sub(r"[^\w .-]", "", name).strip() or "Employee"
 
 
 def termination_stem(p: Leaver) -> str:
-    return f"Termination Letter - {_safe(p.name)}"
+    return f"Termination Letter - {safe(p.name)}"
 
 
 def relieving_stem(p: certificate.Person) -> str:
-    return f"Relieving Letter - {_safe(p.name)}"
+    return f"Relieving Letter - {safe(p.name)}"
 
 
 def key_part(name: str) -> str:

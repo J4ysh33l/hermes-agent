@@ -829,8 +829,10 @@ def _cert_text(saved: dict, minutes: int) -> str:
         head = f"{n}. " if len(items) > 1 else ""
         lines += [f"{head}**Experience certificate: {it['name']}**, {it['position']} · Ref.No {it['ref']}",
                   f"{it['dates']} · {it['wording']} wording · To: {it['email'] or '(no email)'}",
-                  it["paragraph"], "Files: " + " + ".join(Path(f).name for f in it.get("files", [it["file"]]))]
-    if not all(len(it.get("files", [])) > 1 for it in items):
+                  it["paragraph"], (f"File: {Path(it['file']).name} (in one email with Ref.No {it['sent_with']})"
+                                    if it.get("sent_with") else
+                                    "Files: " + " + ".join(Path(f).name for f in it.get("files", [it["file"]])))]
+    if not all(len(it.get("files", [])) > 1 or it.get("sent_with") for it in items):
         lines.append(f"⚠️ No relieving letter: no {leaving.RELIEVING} in $HERMES_HOME/hr/templates (/hr sync pull)")
     mailable = any(it["email"] for it in items)
     lines.append(f"/hr certificate test — to you only · /hr certificate yes — email each person · "
@@ -867,18 +869,23 @@ def _cert_make(ctx: Context, text: str) -> str:
     texts = dict(s.certificate_texts)
     words = s.tech_words or certificate.TECH_WORDS
     items = []
+    roles: dict[str, list[certificate.Person]] = {}  # one person, several roles: a certificate for each
+    for p in people:
+        roles.setdefault(p.name.casefold(), []).append(p)
     for p in people:
         ref = register.take(p, today)
         text_ = certificate.paragraph(p, s.interview.company, texts, words)
-        out = ctx.paths.home / "certificates" / f"{today:%Y%m%d}-{certificate.key_part(p)}" / \
-            (certificate.file_stem(p) + ".pdf")
+        theirs = roles[p.name.casefold()]
+        latest = max(theirs, key=lambda r: (r.end, r.start)) is p
+        stem = certificate.file_stem(p) + (f" ({leaving.safe(p.position)})" if len(theirs) > 1 else "")
+        out = ctx.paths.home / "certificates" / f"{today:%Y%m%d}-{certificate.key_part(p)}" / (stem + ".pdf")
         try:
             certificate.render(certificate.fill(svg, ref, p.name, text_), out)
         except (certificate.CertificateError, OSError, subprocess.SubprocessError) as exc:
             return f"No certificate was made ({p.name}): {exc}. No number was used."
         files = [str(out)]
         relieving = ctx.paths.templates / leaving.RELIEVING
-        if relieving.is_file():
+        if relieving.is_file() and latest:  # relieved once: with their last role
             doc = out.parent / (leaving.relieving_stem(p) + ".docx")
             try:
                 docfill.fill(relieving, leaving.relieving_values(p, ref, today), doc)
@@ -886,14 +893,22 @@ def _cert_make(ctx: Context, text: str) -> str:
             except (TemplateError, PdfError) as exc:
                 return f"No certificate was made ({p.name}): relieving letter: {exc}. No number was used."
         items.append({"name": p.name, "position": p.position, "email": p.email, "ref": ref,
-                      "dates": f"{certificate.long_date(p.start)} – {certificate.long_date(p.end)}",
+                      "dates": f"{p.start_text} – {p.end_text}",
                       "wording": "tech" if certificate.is_tech(p.position, words) else "general",
-                      "paragraph": text_, "file": str(out), "files": files})
+                      "paragraph": text_, "file": str(out), "files": files, "latest": latest})
         try:
             for f in files:
                 Telegram(ctx.http, ctx.secrets).file(Path(f), f"{Path(f).stem}: {ref} (not sent)")
         except (NotesError, HttpError, OSError):
             pass
+    for key in [k for k, rs in roles.items() if len(rs) > 1]:  # one email: every certificate + the relieving letter
+        own = [it for it in items if it["name"].casefold() == key]
+        last = next(it for it in own if it["latest"])
+        for it in own:
+            if it is not last:
+                it["sent_with"] = last["ref"]
+        last["files"] = [it["file"] for it in own if it is not last] + last["files"]
+        last["positions"] = [it["position"] for it in own]
     register.save()  # numbers are used only once every certificate was made
     store.push_file(ctx, certificate.FILE)
     saved = {"created": ctx.now, "items": items, "read_by": read_by}
@@ -911,9 +926,12 @@ def _cert_mail(ctx: Context, token: str, it: dict, to: tuple[str, str]) -> str:
     gone = [p.name for p in pdfs if not p.is_file()]
     if gone:
         return f"{it['name']}: {', '.join(gone)} is gone; make it again with /hr certificate"
-    values = {"first": it["name"].split()[0], "name": it["name"], "position": it["position"], "ref": it["ref"],
+    several = len(it.get("positions", [])) > 1
+    relieved = len(pdfs) > len(it.get("positions", [it["position"]]))
+    values = {"first": it["name"].split()[0], "name": it["name"], "ref": it["ref"],
+              "position": " and ".join(it.get("positions", [it["position"]])),
               "company": s.interview.company, "sender": s.sender_name or "HR Team",
-              "and_relieving": " and relieving letter" if len(pdfs) > 1 else ""}
+              "and_relieving": ("s" if several else "") + (" and relieving letter" if relieved else "")}
     try:
         graph.send_mail(ctx.http, token, to=to, subject=fill(s.certificate_subject, **values),
                         body_html=fill(s.certificate_body, **values),
@@ -936,8 +954,9 @@ def _cert_test(ctx: Context, _arg: str) -> str:
         return f"No certificate is waiting (one expires after {ctx.settings.preview_minutes} min)."
     token = _token(ctx)
     me = graph.me(ctx.http, token)
-    failed = [f for it in saved["items"] if (f := _cert_mail(ctx, token, it, (it["name"], me)))]
-    return "\n".join([f"Sent {len(saved['items']) - len(failed)} certificate(s) to {me} only. Nobody else got "
+    mails = [it for it in saved["items"] if not it.get("sent_with")]
+    failed = [f for it in mails if (f := _cert_mail(ctx, token, it, (it["name"], me)))]
+    return "\n".join([f"Sent {len(mails) - len(failed)} email(s) to {me} only. Nobody else got "
                       "anything; /hr certificate yes mails the people.", *(f"❌ {f}" for f in failed)])
 
 
@@ -945,7 +964,7 @@ def _cert_yes(ctx: Context, _arg: str) -> str:
     saved = _cert_saved(ctx)
     if saved is None:
         return f"No certificate is waiting (one expires after {ctx.settings.preview_minutes} min)."
-    items = [it for it in saved["items"] if it["email"]]
+    items = [it for it in saved["items"] if it["email"] and not it.get("sent_with")]
     if not items:
         return "No certificate has an email address. Send /hr certificate again with Email: lines."
     _cert_path(ctx).unlink()  # before sending: a second yes can never mail twice
@@ -953,7 +972,7 @@ def _cert_yes(ctx: Context, _arg: str) -> str:
     failed = [f for it in items if (f := _cert_mail(ctx, token, it, (it["name"], it["email"])))]
     sender = f" from {ctx.settings.mailbox}" if ctx.settings.mailbox else ""
     skipped = [it["name"] for it in saved["items"] if not it["email"]]
-    out = [f"✅ Sent {len(items) - len(failed)} of {len(items)} certificates{sender}."]
+    out = [f"✅ Sent {len(items) - len(failed)} of {len(items)} certificate emails{sender}."]
     return "\n".join(out + [f"❌ {f}" for f in failed] + ([f"Not sent (no email): {', '.join(skipped)}"] if skipped else []))
 
 

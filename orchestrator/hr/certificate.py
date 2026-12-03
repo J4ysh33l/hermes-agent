@@ -32,7 +32,7 @@ from pathlib import Path
 
 import calendar
 
-from .offer import EMAIL, _date, _lines, _position, add_months, long_date, period
+from .offer import EMAIL, MONTHS, _date, _lines, _position, add_months, long_date, period
 
 FILE = "certificates.json"
 TEMPLATE = "certificate_experience.svg"
@@ -76,10 +76,29 @@ class Person:
     end: date
     email: str = ""
     pronoun: str = "they"
+    start_month: bool = False  # given as a month alone ("Dec 2025"): shown as "December 2025"
+    end_month: bool = False
 
     @property
     def first(self) -> str:
         return self.name.split()[0]
+
+    @property
+    def start_text(self) -> str:
+        return f"{self.start:%B %Y}" if self.start_month else long_date(self.start)
+
+    @property
+    def end_text(self) -> str:
+        return f"{self.end:%B %Y}" if self.end_month else long_date(self.end)
+
+
+MONTH_ONLY = re.compile(r"(?i)^\s*([a-z]+)\.?[\s,/-]*(\d{4})\s*$")
+
+
+def _month(text: str) -> tuple[int, int] | None:
+    """'Dec 2025' / 'December, 2025' → (2025, 12); None for anything else."""
+    m = MONTH_ONLY.match(text)
+    return (int(m.group(2)), MONTHS[m.group(1).lower()]) if m and m.group(1).lower() in MONTHS else None
 
 
 def is_tech(position: str, words: tuple[str, ...] = TECH_WORDS) -> bool:
@@ -123,20 +142,23 @@ def parse(text: str, today: date) -> tuple[list[Person], list[str]]:
             problems.append(f"{who}'{raw['period']}' is not months (e.g. June - July 2026)")
             continue
         if span and not raw.get("start"):
-            raw["start"] = span[0].strftime("%d/%m/%Y")
+            raw["start"] = span[0].strftime("%B %Y")  # months only: shown as months
         if span and not raw.get("end"):
-            last = add_months(span[0], span[1] - 1)
-            raw["end"] = last.replace(day=calendar.monthrange(last.year, last.month)[1]).strftime("%d/%m/%Y")
+            raw["end"] = add_months(span[0], span[1] - 1).strftime("%B %Y")
         missing = [label for label, k in (("Position", "position"), ("Start date", "start"), ("End date", "end"))
                    if not raw.get(k)]
         if missing:
             problems += [f"{who}{m} is missing" for m in missing]
             continue
+        start_month, end_month = _month(raw["start"]), _month(raw["end"])
         try:
-            first, last = _date(raw["start"]), _date(raw["end"])
+            first = date(*start_month, 1) if start_month else _date(raw["start"])
+            last = (date(*end_month, calendar.monthrange(*end_month)[1]) if end_month else _date(raw["end"]))
         except ValueError as exc:
             problems.append(f"{who}{exc}")
             continue
+        if end_month and last > today >= last.replace(day=1):
+            last = today  # the month they leave in: up to today, still shown as the month
         if last < first:
             problems.append(f"{who}the end date {long_date(last)} is before the start {long_date(first)}")
             continue
@@ -154,7 +176,7 @@ def parse(text: str, today: date) -> tuple[list[Person], list[str]]:
             continue
         name = " ".join(raw["name"].split())
         people.append(Person(name.title() if name == name.lower() else name, _position(raw["position"]),
-                             first, last, email, pronoun))
+                             first, last, email, pronoun, bool(start_month), bool(end_month)))
     return people, problems
 
 
@@ -164,7 +186,7 @@ def paragraph(p: Person, company: str, texts: dict[str, str] | None = None,
     he, his, him = PRONOUNS[p.pronoun]
     text = texts["tech" if is_tech(p.position, words) else "general"]
     return text.format(name=p.name, first=p.first, company=company, position=p.position,
-                       a_position=article(p.position), start=long_date(p.start), end=long_date(p.end),
+                       a_position=article(p.position), start=p.start_text, end=p.end_text,
                        He=he, his=his, him=him, he=he.lower())
 
 
