@@ -23,9 +23,10 @@ import { VEHICLES } from "./lib/vehicles.js";
 import { PROPS } from "./lib/props.js";
 import { BUILDINGS } from "./lib/buildings.js";
 import { WORLDS } from "./lib/world/index.js";
+import { refTime } from "../../tools/timing.js";
 
-const FPS = 30, VO_OFFSET = 0.4, TAIL = 1.1;
 const DOC = window.__SHOTS || { shots: [] };
+const FPS = 30, VO_OFFSET = DOC.voOffset ?? 0.4, TAIL = 1.1;
 const engine = createEngine({ scale: window.__SCALE || 1, msaa: DOC.msaa || 0 });
 const { W, H, scene, camera } = engine;
 const out = document.getElementById("out"); out.width = W; out.height = H;
@@ -140,16 +141,12 @@ window.STATS = () => ({ ...engine.lastInfo, size: `${W}x${H}` });
 window.ready = (async () => {
   const WORDS = window.__WORDS || [];
   SHOTS = DOC.shots.map((s) => ({ ...s }));
-  const norm = (w) => w.toLowerCase().replace(/[^a-z0-9']/g, "");
-  let from = 0;
+  // a cut names a script line (+ word in it): {"line": "l4", "word": 5}; see ../../tools/timing.js. "at": seconds.
   SHOTS.forEach((s, i) => {
     if (s.at !== undefined) { s.start = s.at; return; }
-    if (!s.cut) { s.start = 0; return; }
-    const want = s.cut.split(/\s+/).map(norm);
-    let k = from;
-    for (; k < WORDS.length; k++) if (want.every((w, j) => norm(WORDS[k + j]?.w || "") === w)) break;
-    if (k >= WORDS.length) throw new Error(`shot ${i} "${s.name}": cut phrase "${s.cut}" not found after word ${from}`);
-    s.start = WORDS[k].t + VO_OFFSET + (s.offset || 0); from = k + 1;
+    if (typeof s.cut === "string") throw new Error(`shot ${i} "${s.name}": cut "${s.cut}" is a phrase; cuts are {"line": id, "word": n}`);
+    try { s.start = s.cut ? refTime(WORDS, { ...s.cut, offset: (s.cut.offset ?? 0) + (s.offset || 0) }, VO_OFFSET) : 0; }
+    catch (e) { throw new Error(`shot ${i} "${s.name}": ${e.message}`); }
   });
   const duration = DOC.duration ?? (WORDS.length ? WORDS.at(-1).t + VO_OFFSET + TAIL + (DOC.tail || 0) : SHOTS.length * 2);
   SHOTS.forEach((s, i) => { s.end = SHOTS[i + 1] ? SHOTS[i + 1].start : duration; });

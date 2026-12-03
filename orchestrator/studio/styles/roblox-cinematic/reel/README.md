@@ -15,13 +15,21 @@ node $T/render.mjs $R --preview --out preview.mp4 --workers 3    # 540×960 revi
 node $T/stills.mjs $R sheet.jpg --preview --only 4,10 --u 0.8    # some shots, later in the shot
 node $T/bench.mjs $R [--preview]                                 # ms/frame on fixed frames + draw calls/triangles
 node $T/stills.mjs $R lib.jpg --preview --shots $R/demos/showcase.json --cols 5   # every asset, 20 shots
-bash $R/mix.sh silent.mp4 reel.mp4                               # drone + SFX + voice, -14 LUFS
+node $T/mix.mjs $R silent.mp4 reel.mp4                           # voice + shots.json's sounds, -14 LUFS
 ```
 
-- `audio/vo.wav` (not committed): `script.txt` read by the cloned voice; `audio/words.json` holds Whisper word times,
-  which drive the cuts (`"cut": "phrase"`) and the captions. A shot may instead give `"at": seconds`.
+- `script.json`: the narration as lines with ids (`{"lines": [{"id": "l1", "text": "…"}]}`). `audio/vo.wav` (not
+  committed) is those lines read by the cloned voice; `audio/words.json` holds each script word's time in it
+  (`{w, t, e, line, i}`, forced alignment: `reel words`), which drives the cuts, the sounds and the captions.
+- **Timing refs:** a cut or a sound points at a script word, `{"line": "l4", "word": "giant"}` (that word in the line, or its index from 0;
+  default: the first word), plus optional `"offset"` seconds and `"edge": "end"`. Editing a line's words moves only what
+  points into that line, and only by what was said. A shot may instead give `"at": seconds`.
+- **Sounds** (`tools/mix.mjs`): top-level `"sfx"` (or `"sfx"` on a shot) lists `{kind, at, offset, gain}`; beds
+  (`drone`, `trill`, `rumble`, `roomtone`) also take `"until"` (a ref or `"end"`), the drone a `"swell": {at, gain}`.
+  One-shots: `whoosh`, `boom`, `thump`, `hit`, `whip`, `sting`, `clang`. All synthesised by ffmpeg. `"voOffset"` is
+  where the voice starts; `"mix": {"lra": 11}` sets loudnorm's range.
 - **Shot cache:** `cache/shots/<n>-<key>/` (preview: `cache/preview/`). The key hashes `scene.js`, `index.html`, all of
-  `lib/`, the words, the document's top level (worlds/cast/giants/…) and that shot's spec and timing, so editing one
+  `lib/`, `tools/*.js`, the words, the document's top level (worlds/cast/giants/…) and that shot's spec and timing, so editing one
   shot re-renders only it. `--force 3,7` re-renders given shots; `--shots other.json` renders another document.
 - **Speed:** static geometry is merged by material per spatial chunk (`Kit`), repeats are instanced (trees, clouds,
   crowds, cars, smoke, birds), materials are shared (vertex-coloured plastic + grayscale detail textures). One HDR
@@ -50,22 +58,22 @@ bash $R/mix.sh silent.mp4 reel.mp4                               # drone + SFX +
   "props": [{ "type": "bench", "x": 4, "z": 150 }],
   "emphasis": ["eye", "never"],
   "shots": [
-    { "name": "plaza up to the eye", "cut": "Because", "world": "town", "move": "CRANE_UP_TILT",
+    { "name": "plaza up to the eye", "cut": {"line": "l4"}, "world": "town", "move": "CRANE_UP_TILT",
       "from": [2, 2.6, 192], "to": [1, 22, 204], "look": [0, 6, 120], "lookTo": [0, 300, -520], "fov": 62,
       "shadow": 90, "actors": { "folk": { "heads": "down" } }, "giants": { "eye": { "shafts": 0.18 } } },
-    { "name": "kid shocked", "cut": "winked at me", "move": "SNAP_ZOOM", "snap": 30, "grade": "sunset",
+    { "name": "kid shocked", "cut": {"line": "l12", "word": "winked"}, "move": "SNAP_ZOOM", "snap": 30, "grade": "sunset",
       "from": { "anchor": "plaza", "offset": [-7, 4.4, -16] }, "look": [-7, 4.4, 156],
       "actors": { "kid": { "pos": [-7, 0.36, 156], "rot": 3.14, "face": "worried", "faceTo": "shocked", "faceAt": 0.2 } } }
   ]
 }
 ```
 
-Shot fields: `name`, `cut` | `at`, `offset`, `world`, `move` + its fields, `fov`, `fovTo`, `roll`, `ease`
+Shot fields: `name`, `cut` (`{line, word}`) | `at`, `offset`, `world`, `move` + its fields, `fov`, `fovTo`, `roll`, `ease`
 (`sine` | `linear` | `out` | `in`), `shake`, `shakeHold`, `snap`, `handheld`, `grade`, `gradeOverride` (any grade field),
 `haze` (multiplier), `shadow` (extent), `dof` (`true` | `false` | `{"focus": [x,y,z] | metres, "aperture": 0.9}`; auto on
 when fov ≤ 42 and the subject is under 30 m), `bloom`, `state` (world state), `noWalkers`, `actors`, `giants`,
 `vehicles`, `props` (shot-only). Top level: `world` | `worlds`, `cast`, `giants`, `vehicles`, `props`, `grade`,
-`emphasis` (caption words in red), `captions: false`, `duration`, `tail`. Any `from`/`to`/`look`/`lookTo`/`target`/actor
+`emphasis` (caption words in red), `captions: false`, `duration`, `tail`, `voOffset`, `sfx`, `mix`. Any `from`/`to`/`look`/`lookTo`/`target`/actor
 `pos` may be a world anchor name or `{"anchor": name, "offset": [x,y,z]}`.
 
 ## Catalogue
@@ -155,4 +163,4 @@ gradient, sun, hemisphere fill, fog colour and haze, cloud tint, window glow, cl
 `scene.js` director · `index.html` page · `lib/core.js` (THREE, Kit merger, materials, RNG, noise) · `lib/engine.js`
 (renderer, bloom, final pass, shadows) · `lib/sky.js` · `lib/terrain.js` · `lib/props.js` · `lib/buildings.js` ·
 `lib/life.js` · `lib/cast.js` · `lib/giants.js` · `lib/vehicles.js` · `lib/camera.js` · `lib/captions.js` · `lib/grades.js`
-· `lib/world/*.js` · `shots.json` ("The Eye") · `demos/showcase.json` · `../../tools/render.mjs` · `stills.mjs` · `bench.mjs` · `mix.sh`.
+· `lib/world/*.js` · `shots.json` ("The Eye") · `demos/showcase.json` · `../../tools/render.mjs` · `stills.mjs` · `bench.mjs` · `mix.mjs` · `timing.js`.

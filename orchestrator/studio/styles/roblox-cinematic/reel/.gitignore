@@ -6,3 +6,6 @@ audio/sfx/
 *.jpg
 *.jpg.d/
 audio/words.whisper.json
+audio/lines.json
+audio/words.aligned.json
+audio/script.align.txt

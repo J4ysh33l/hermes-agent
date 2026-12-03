@@ -1,4 +1,21 @@
 {
+ "voOffset": 0.4,
+ "mix": {"lra": 11},
+ "sfx": [
+  {"kind": "drone", "until": {"line": "l12", "word": "me"}, "swell": {"at": {"line": "l10", "word": 0}, "gain": 1.6}, "gain": 0.32},
+  {"kind": "whoosh", "at": {"line": "l3", "word": 0}, "offset": -0.02, "gain": 0.55},
+  {"kind": "whoosh", "at": {"line": "l4", "word": "a"}, "offset": -0.9, "gain": 0.6},
+  {"kind": "boom", "at": {"line": "l4", "word": "eye"}, "gain": 0.9},
+  {"kind": "boom", "at": {"line": "l9", "word": "hole"}, "gain": 0.75},
+  {"kind": "thump", "at": {"line": "l11", "word": "looked"}, "offset": -1.32, "gain": 0.9},
+  {"kind": "thump", "at": {"line": "l11", "word": "looked"}, "offset": -1.04, "gain": 0.7},
+  {"kind": "thump", "at": {"line": "l11", "word": "looked"}, "offset": -0.42, "gain": 0.9},
+  {"kind": "thump", "at": {"line": "l11", "word": "looked"}, "offset": -0.14, "gain": 0.7},
+  {"kind": "thump", "at": {"line": "l11", "word": "looked"}, "offset": 0.43, "gain": 1.0},
+  {"kind": "thump", "at": {"line": "l11", "word": "looked"}, "offset": 0.71, "gain": 0.8},
+  {"kind": "hit", "at": {"line": "l12", "word": "winked"}, "gain": 1.0},
+  {"kind": "boom", "at": {"line": "l12", "word": "me"}, "gain": 1.0}
+ ],
  "title": "The Eye",
  "world": {
   "type": "stiltTown",
@@ -117,7 +134,7 @@
   {
    "name": "street level, heads down",
    "move": "PUSH_IN",
-   "cut": "nobody",
+   "cut": {"line": "l1", "word": "nobody"},
    "from": [
     4.2,
     2.0,
@@ -139,7 +156,7 @@
   {
    "name": "kid, head bowed",
    "move": "PUSH_IN",
-   "cut": "Not once",
+   "cut": {"line": "l2", "word": 0},
    "from": [
     3.0,
     4.4,
@@ -181,7 +198,7 @@
   {
    "name": "over the roofs",
    "move": "TOP_DOWN_DESCEND",
-   "cut": "Not ever",
+   "cut": {"line": "l3", "word": 0},
    "from": [
     16,
     175,
@@ -203,7 +220,7 @@
   {
    "name": "plaza up to the eye",
    "move": "CRANE_UP_TILT",
-   "cut": "Because",
+   "cut": {"line": "l4", "word": 0},
    "from": [
     2,
     2.6,
@@ -240,7 +257,7 @@
   {
    "name": "the giant eye opens",
    "move": "PUSH_IN",
-   "cut": "a giant",
+   "cut": {"line": "l4", "word": "a"},
    "from": [
     0,
     175,
@@ -268,7 +285,7 @@
   {
    "name": "extreme close: it watches",
    "move": "PUSH_IN",
-   "cut": "and it",
+   "cut": {"line": "l4", "word": "and"},
    "from": [
     0,
     278,
@@ -296,7 +313,7 @@
   {
    "name": "along the roofed street",
    "move": "TRACK",
-   "cut": "Our streets",
+   "cut": {"line": "l5", "word": 0},
    "from": [
     -3.8,
     3.0,
@@ -318,7 +335,7 @@
   {
    "name": "worm's-eye: windows face the ground",
    "move": "PUSH_IN",
-   "cut": "Our windows",
+   "cut": {"line": "l6", "word": 0},
    "from": [
     10.5,
     0.7,
@@ -341,7 +358,7 @@
   {
    "name": "dog in a tiny top hat",
    "move": "ORBIT",
-   "cut": "Even",
+   "cut": {"line": "l7", "word": 0},
    "from": [
     3.2,
     1.6,
@@ -381,7 +398,7 @@
   {
    "name": "behind the man: he looks up",
    "move": "PUSH_IN",
-   "cut": "Last week",
+   "cut": {"line": "l8", "word": 0},
    "from": [
     -7,
     1.2,
@@ -416,7 +433,7 @@
   {
    "name": "man's face",
    "move": "SNAP_ZOOM",
-   "cut": "one second",
+   "cut": {"line": "l8", "word": "one"},
    "from": [
     -10,
     2.9,
@@ -459,7 +476,7 @@
   {
    "name": "next morning: the empty lot",
    "move": "PUSH_IN",
-   "cut": "The next",
+   "cut": {"line": "l9", "word": 0},
    "grade": "morning",
    "from": [
     10,
@@ -490,7 +507,7 @@
   {
    "name": "down into the hole",
    "move": "TOP_DOWN_DESCEND",
-   "cut": "just a",
+   "cut": {"line": "l9", "word": "just"},
    "grade": "morning",
    "from": [
     -14,
@@ -521,7 +538,7 @@
   {
    "name": "dusk: the eye asleep over the town",
    "move": "PUSH_IN",
-   "cut": "Everyone",
+   "cut": {"line": "l10", "word": 0},
    "grade": "dusk",
    "from": [
     34,
@@ -552,7 +569,7 @@
   {
    "name": "sunset: I looked up",
    "move": "PUSH_IN",
-   "cut": "But yesterday",
+   "cut": {"line": "l11", "word": 0},
    "grade": "sunset",
    "from": [
     -10,
@@ -598,7 +615,7 @@
   {
    "name": "the wink",
    "move": "PUSH_IN",
-   "cut": "And it",
+   "cut": {"line": "l12", "word": 0},
    "grade": "sunset",
    "from": [
     0,
@@ -636,7 +653,7 @@
   {
    "name": "kid shocked",
    "move": "SNAP_ZOOM",
-   "cut": "me",
+   "cut": {"line": "l12", "word": "me"},
    "grade": "sunset",
    "from": [
     -7,

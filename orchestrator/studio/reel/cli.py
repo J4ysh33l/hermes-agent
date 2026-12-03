@@ -13,11 +13,11 @@ from .paths import ReelError, home, reel_dir
 
 USAGE = """python -m orchestrator.studio reel <command> <style> [options]
   demo <style> [--full]           voice → words → preview (or --full 1080×1920) → mix; prints the video's path
-  voice <style> [--speed S]       script.txt → audio/vo.wav in the style's voice
-  words <style>                   audio/vo.wav → audio/words.json (Whisper, paired with the script's words)
+  voice <style> [--speed S]       script.json → audio/vo.wav in the style's voice
+  words <style>                   audio/vo.wav → audio/words.json (aligned to script.json's lines)
   preview <style> [--out F]       540×960 silent render (own cache)       render <style>: full 1080×1920
   stills <style> [--out F]        contact sheet, middle frame of every shot (540×960)
-  mix <style> <silent.mp4> [--out F]   voice + the style's SFX, -14 LUFS
+  mix <style> <silent.mp4> [--out F]   voice + shots.json's sounds, -14 LUFS
   segments <audio> <out.json>     Whisper sentences of any recording (e.g. a reference video's narrator)"""
 
 
@@ -45,7 +45,7 @@ def main(args: list[str]) -> int:
         t0 = time.monotonic()
         step = lambda name: print(f"{name} done ({time.monotonic() - t0:.0f} s)", flush=True)  # noqa: E731
         if a.command in ("voice", "demo"):
-            sp = speak.speak(a.style, hermes, reel / "script.txt", reel / "audio/vo.wav", a.speed)
+            sp = speak.speak(a.style, hermes, reel, reel / "audio/vo.wav", a.speed)
             print(f"{sp.path}: {sp.seconds:.2f} s")
             step("voice")
         if a.command in ("words", "demo"):

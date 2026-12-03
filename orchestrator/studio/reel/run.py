@@ -1,4 +1,4 @@
-"""Render, stills and mix for one style's reel (the shared renderer in styles/tools, the style's own mixer)."""
+"""Render, stills and mix for one style's reel (the shared renderer and mixer in styles/tools)."""
 
 from __future__ import annotations
 
@@ -29,10 +29,5 @@ def stills(reel: Path, out: Path, extra: tuple[str, ...] = ()) -> Path:
 def mix(reel: Path, silent: Path, out: Path) -> Path:
     if not (reel / "audio/vo.wav").is_file():
         raise ReelError(f"{reel}/audio/vo.wav is missing: run `reel voice` first")
-    if (reel / "mix.mjs").is_file():
-        subprocess.run(["node", str(reel / "mix.mjs"), str(silent), str(out)], cwd=reel, check=True)
-    elif (reel / "mix.sh").is_file():
-        subprocess.run(["bash", str(reel / "mix.sh"), str(silent), str(out)], cwd=reel, check=True)
-    else:
-        raise ReelError(f"{reel} has no mixer (mix.mjs or mix.sh)")
+    _node("mix.mjs", str(reel), str(silent), str(out), cwd=reel)
     return out

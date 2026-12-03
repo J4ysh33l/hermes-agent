@@ -43,7 +43,10 @@ const codeFiles = (d, rel = '') => fs.readdirSync(d, { withFileTypes: true }).fl
     : /\.(js|html|css)$/.test(e.name) && !/\.[cm]js$/.test(e.name) ? [rel + e.name] : []);
 // …and shots.json's top level (world, cast, giants, vehicles, props): shared by every shot
 const docTop = (() => { try { const d = JSON.parse(shotsJson); delete d.shots; return JSON.stringify(d); } catch { return ''; } })();
-const pageHash = sha(codeFiles(dir).sort().map((f) => f + read(path.join(dir, f))).join('\n') + words + docTop);
+// the shared helpers the pages import (tools/*.js, e.g. timing.js) count as page code too
+const toolFiles = fs.readdirSync(path.dirname(new URL(import.meta.url).pathname)).filter((f) => /\.js$/.test(f)).sort();
+const pageHash = sha(codeFiles(dir).sort().map((f) => f + read(path.join(dir, f))).join('\n')
+  + toolFiles.map((f) => f + read(path.join(path.dirname(new URL(import.meta.url).pathname), f))).join('\n') + words + docTop);
 
 async function openPage(browser) {
   const p = await browser.newPage({ viewport: { width: 1080 * SCALE, height: 1920 * SCALE } });

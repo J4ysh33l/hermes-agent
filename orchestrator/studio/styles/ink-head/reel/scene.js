@@ -7,8 +7,10 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { BokehPass } from "three/addons/postprocessing/BokehPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { refTime } from "../../tools/timing.js";
 
-const W = 1080, H = 1920, FPS = 30, VO_OFFSET = 0.3, SC = window.__SCALE || 1, RW = Math.round(W * SC), RH = Math.round(H * SC);
+const DOC = window.__SHOTS || {};
+const W = 1080, H = 1920, FPS = 30, VO_OFFSET = DOC.voOffset ?? 0.3, SC = window.__SCALE || 1, RW = Math.round(W * SC), RH = Math.round(H * SC);
 let DURATION = 15;
 const XF = 0.27, WHIP_OUT = 0.1, WHIP_IN = 0.17; // crossfade 8 f, whip-pan 3 f out + 5 f in
 
@@ -296,17 +298,18 @@ const gas = Array.from({ length: 110 }, () => {
   scene.add(s); return s;
 });
 
-// ---------- shots (word index = cut point; times filled from words.json) ----------
+// ---------- shots: look and camera here; when each cuts in (and the story marks T) come from shots.json, as
+// script-line references ({"line": "l4", "word": 0}) resolved after alignment (../../tools/timing.js) ----------
 const SHOTS = [
-  { at: 0, in: "cut", name: "ENTRANCE backlit walk-in, slow push", fog: [0x9aa58c, 18, 160], sun: true,
+  { id: "entrance", in: "cut", name: "ENTRANCE backlit walk-in, slow push", fog: [0x9aa58c, 18, 160], sun: true,
     cam: (u) => ({ pos: V(0.55, 1.45, -7.4 + 0.5 * u), look: V(-0.1, 1.25, -1.5), fov: 46 - 6 * u }) },
-  { at: 11, in: "fade", name: "TWO-SHOT miners laughing, truck left", fog: [0x140d08, 4, 22],
+  { id: "laugh", in: "fade", name: "TWO-SHOT miners laughing, truck left", fog: [0x140d08, 4, 22],
     cam: (u) => ({ pos: V(1.25 - 0.7 * u, 1.5, -9.0 + 0.15 * u), look: V(-0.05, 1.3, -12), fov: 40 }) },
-  { at: 19, in: "whip", name: "MACRO canary in cage, push-in (DOF)", fog: [0x140d08, 3, 20], dof: { aperture: 0.006, maxblur: 0.014 },
+  { id: "canary", in: "whip", name: "MACRO canary in cage, push-in (DOF)", fog: [0x140d08, 3, 20], dof: { aperture: 0.006, maxblur: 0.014 },
     cam: (u) => ({ pos: V(0.72 - 0.08 * u, 1.67, -20.85 - 0.3 * u), look: V(HOOK.x, 1.63, HOOK.z), fov: 34, focus: V(HOOK.x, 1.62, HOOK.z) }) },
-  { at: 26, in: "flash", name: "MCU hero shock -> runs at camera (zoom punch, shake)", fog: [0x140d08, 3, 20], dof: { aperture: 0.003, maxblur: 0.01 },
+  { id: "shock", in: "flash", name: "MCU hero shock -> runs at camera (zoom punch, shake)", fog: [0x140d08, 3, 20], dof: { aperture: 0.003, maxblur: 0.01 },
     cam: (u, lt) => ({ pos: V(0.15, 1.35, -19.4), look: V(-0.45, 1.25, -23.2), fov: 42 + 6 * Math.exp(-lt * 18), shake: 1, focus: hero.position.clone().setY(1.6) }) },
-  { at: 31, in: "fade", name: "LOW crane-up: gas creeps to the cage", fog: [0x18140c, 4, 24],
+  { id: "gas", in: "fade", name: "LOW crane-up: gas creeps to the cage", fog: [0x18140c, 4, 24],
     cam: (u) => ({ pos: V(1.0 - 0.3 * u, 0.25 + 1.1 * ease(u), -16.8 + 0.4 * u), look: V(0.2, 0.9 + 0.6 * ease(u), -23), fov: 48 }) },
 ];
 const shotAt = (t) => { let s = 0; for (let i = 0; i < SHOTS.length; i++) if (t >= SHOTS[i].start) s = i; return s; };
@@ -485,15 +488,17 @@ window.grabFrame = (i, q = 0.93) => { window.renderFrame(i); return out.toDataUR
 
 window.ready = (async () => {
   WORDS = window.__WORDS || await (await fetch("./audio/words.json")).json();
-  if (WORDS.length !== 40) throw new Error(`audio/words.json has ${WORDS.length} words; the shot list expects 40 (story.json). Update SHOTS "at" indices.`);
-  const at = (k) => WORDS[k].t + VO_OFFSET;
+  const at = (ref, what) => { try { return refTime(WORDS, ref, VO_OFFSET); } catch (e) { throw new Error(`${what}: ${e.message}`); } };
+  const cuts = Object.fromEntries((DOC.shots || []).map((s) => [s.id, s.cut]));
+  for (const s of SHOTS) if (!(s.id in cuts)) throw new Error(`shots.json has no shot "${s.id}"`);
   DURATION = Math.max(15, WORDS.at(-1).t + VO_OFFSET + 1.4); // the last line plays out, then a beat of hold
-  SHOTS.forEach((s) => (s.start = s.at ? at(s.at) : 0));
+  SHOTS.forEach((s) => (s.start = at(cuts[s.id], `shot "${s.id}"`)));
   SHOTS.forEach((s, i) => (s.end = SHOTS[i + 1] ? SHOTS[i + 1].start : DURATION));
-  T = { bring: at(14), silent: at(25) + 0.25, drop: at(27) + 0.1, ran: at(30) };
+  T = Object.fromEntries(Object.entries(DOC.marks || {}).map(([k, ref]) => [k, at(ref, `mark "${k}"`)]));
+  for (const k of ["bring", "silent", "drop", "ran"]) if (!(k in T)) throw new Error(`shots.json marks need "${k}"`);
   CHUNKS = chunk(WORDS);
   window.FRAMES = Math.round(DURATION * FPS);
-  window.META = { fps: FPS, duration: DURATION, T, chunks: CHUNKS.map((c) => c.text), shots: SHOTS.map(({ name, start, end }) => ({ name, start, end })) };
+  window.META = { fps: FPS, duration: DURATION, T, chunks: CHUNKS.map((c) => c.text), shots: SHOTS.map(({ id, name, start, end }) => ({ id, name, start, end })) };
   await document.fonts.load('800 92px "Montserrat"');
   window.renderFrame(0);
   if (!navigator.webdriver) {

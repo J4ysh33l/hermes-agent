@@ -1,0 +1,25 @@
+{
+ "title": "The canary (kit demo)",
+ "voOffset": 0.3,
+ "shots": [
+  {"id": "entrance", "cut": null},
+  {"id": "laugh", "cut": {"line": "l2"}},
+  {"id": "canary", "cut": {"line": "l4"}},
+  {"id": "shock", "cut": {"line": "l5"}},
+  {"id": "gas", "cut": {"line": "l6"}}
+ ],
+ "marks": {
+  "bring": {"line": "l3"},
+  "silent": {"line": "l4", "word": "silent", "offset": 0.25},
+  "drop": {"line": "l5", "word": "dropped", "offset": 0.1},
+  "ran": {"line": "l5", "word": "ran"}
+ },
+ "sfx": [
+  {"kind": "trill", "until": {"line": "l4", "word": "silent", "offset": 0.25}, "gain": 0.16},
+  {"kind": "whip", "at": {"line": "l4"}, "offset": -0.12, "gain": 0.9},
+  {"kind": "sting", "at": {"line": "l5"}},
+  {"kind": "clang", "at": {"line": "l5", "word": "dropped", "offset": 0.46}},
+  {"kind": "rumble", "at": {"line": "l6"}, "until": "end", "gain": 1.6},
+  {"kind": "roomtone", "until": "end", "gain": 0.12}
+ ]
+}
