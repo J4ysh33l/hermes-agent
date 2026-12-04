@@ -412,5 +412,40 @@ class RealFiles(unittest.TestCase):
         self.assertLessEqual(float(loud["input_tp"]), -1.0)
 
 
+class QuickWorkFirst(unittest.TestCase):
+    """A run collects every writing job's hand-in (opening its next Claude run) before it renders, and looks at
+    the writing jobs again between renders: Claude writes while this machine renders."""
+
+    def test_hand_ins_are_collected_before_and_between_renders(self):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(__import__("shutil").rmtree, home)
+        order: list[str] = []
+
+        class J:
+            def __init__(self, id_, state):
+                self.id, self.state, self.data = id_, state, {}
+            def log(self, *_a):
+                pass
+
+        a, b, c, d = J("a", "ready"), J("b", "writing"), J("c", "ready"), J("d", "writing")
+        answers = {"b": [True], "d": [False, True]}  # d hands in while a renders
+
+        def collect(_ctx, job, _tools):
+            got = answers[job.id].pop(0) if answers[job.id] else False
+            order.append(f"collect {job.id}" + ("" if got else " (waiting)"))
+            return got
+
+        def render(_ctx, job, _tools):
+            order.append(f"render {job.id}")
+            job.state = "done"
+
+        ctx = mock.Mock(home=home)
+        with mock.patch.object(queue, "jobs", return_value=[a, b, c, d]), \
+             mock.patch.object(queue, "_collect", collect), mock.patch.object(queue, "_render", render):
+            queue.run(ctx, force=True, tools=queue.Tools())
+        self.assertEqual(order, ["collect b", "collect d (waiting)", "render a", "collect b (waiting)", "collect d",
+                                 "render c", "collect b (waiting)", "collect d (waiting)"])
+
+
 if __name__ == "__main__":
     unittest.main()

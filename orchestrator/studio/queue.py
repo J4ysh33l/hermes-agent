@@ -18,7 +18,9 @@ TypeScript and a test render; failures go back once, then are drawn as their fal
 
 ``/studio pick <id> <n>`` re-renders a job with hook n, ``/studio run`` renders now, ``/studio queue`` lists.
 The ``studio`` cron (every 5 minutes) moves writing jobs on and renders inside the window; one run at a
-time (a lock), and a run never starts a render after the window closes.
+time (a lock), and a run never starts a render after the window closes. A run does the quick work first
+(every writing job's hand-in collected and its next Claude run opened) and renders after, checking the writing
+jobs again between renders, so Claude writes while this machine renders.
 """
 
 from __future__ import annotations
@@ -605,23 +607,39 @@ def _advance(ctx: Any, job: Job, tools: Tools, render: bool) -> str:
 
 
 def run(ctx: Any, now: datetime | None = None, force: bool = False, tools: Tools | None = None) -> str:
-    """One pass over the queue. Returns what to tell you ("" when there was nothing new)."""
+    """One pass over the queue. Returns what to tell you ("" when there was nothing new).
+
+    The quick work comes first: every writing job's answer is collected, checked and its next Claude run opened
+    (Claude then writes while this machine renders). Renders follow one at a time, the whole machine each, and
+    the writing jobs are looked at again between renders, so a hand-in never waits behind more than one render."""
     tools = tools or Tools()
-    said = []
+    said: list[str] = []
     with _lock(ctx.home) as mine:
         if not mine:
             return "A studio run is already going." if force else ""
-        for job in jobs(ctx.home):
-            if job.state in ("done", "failed"):
-                continue
-            render = force or in_window(ctx.settings.render_window, now or datetime.now())
+        found = [j for j in jobs(ctx.home) if j.state not in ("done", "failed")]
+
+        def step(job: Job, do: Callable[[], str]) -> None:
             try:
                 with _for(job.id):
-                    said.append(_advance(ctx, job, tools, render))
+                    said.append(do())
             except STEP_ERRORS as exc:
                 job.data["error"] = str(exc)[:500]
                 job.log(f"failed: {(str(exc).splitlines() or [''])[0][:200]}", "failed")  # no HTML error pages
                 said.append(f"⚠️ studio job {job.id} failed: {str(exc)[:300]}")
+
+        def writing() -> None:
+            for job in found:
+                if job.state == "writing":
+                    step(job, lambda job=job: (_collect(ctx, job, tools), "")[1])
+
+        writing()
+        for job in found:
+            if job.state in ("ready", "rendered"):
+                render = force or in_window(ctx.settings.render_window, now or datetime.now())
+                step(job, lambda job=job, render=render: _advance(ctx, job, tools, render))
+                if render:
+                    writing()
     return "\n".join(s for s in said if s)
 
 
