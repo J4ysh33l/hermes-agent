@@ -107,7 +107,9 @@ countries, they fill in, a route draws itself, names pop; Natural Earth data, no
 scenes ported from reactvideoeditor's free remotion-templates (`remotion/src/scenes/Kinetic.tsx`): **chapter**
 ("Part 2" springing up over a drawn rule), **endcard** (the closing line and the page's handle pill),
 **countdown** (from N over the scene), **glitch** (RGB-split headline with jolts), **typewriter** (a message
-typing out), **highlight** (a marker sweeping its *starred* words), **ring** (a ring filling to a %). Any scene can
+typing out), **highlight** (a marker sweeping its *starred* words), **ring** (a ring filling to a %), and from clippkit and Curvable motion (MIT): **notify** (phone notifications
+sliding in), **stats** (a grid of stat cards counting up), **swap** (one word turning into another letter by
+letter, accent flashes). Any scene can
 add `"emoji": "🔥"`, which pops on its first emphasised word. Every scene punches in and keeps a slow
 push; captions are 2–3 words at a time, the word being said in the accent; a progress bar runs along
 the top. Parts of a scene (list items, bars, boxes, events, "after") arrive on the sentence that says them.

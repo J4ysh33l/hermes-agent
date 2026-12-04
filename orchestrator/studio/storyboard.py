@@ -42,6 +42,11 @@
             {"type": "typewriter", "say": "...", "title": "The message", "text": "We know what you did."},
             {"type": "highlight", "say": "...", "text": "It was never about the *money*"},   # starred words swept
             {"type": "ring", "say": "...", "value": 73, "suffix": "%", "label": "of trains run late"},   # 0–100
+            {"type": "notify", "say": "...", "items": [{"app": "Bank", "title": "Payment declined", "text": "...",
+                                                       "time": "now"}]},                       # 1–3, one under the other
+            {"type": "stats", "say": "...", "title": "...", "stats": [{"value": "247", "label": "Videos", "delta": "+47%"},
+                                                                    {"value": "8s", "label": "Render"}], "highlight": 0},
+            {"type": "swap", "say": "...", "from": "Cheap", "to": "Free", "label": "..."},
             {"type": "custom", "say": "...", "brief": "what is on screen, moment by moment",
              "props": {...}, "full_bleed": false, "component": "coins.tsx",
              "fallback": {"type": "stat", "value": 25, "suffix": "×", "label": "faster"}}]}
@@ -70,7 +75,10 @@ Kinetic scenes (from reactvideoeditor's remotion-templates): ``chapter`` opens a
 closes the video (the line, a sub line and the page's handle), ``countdown`` counts down over the scene,
 ``glitch`` is a jolting RGB-split headline (an error, a hack, a malfunction), ``typewriter`` types a message out
 (a text, a note, a confession), ``highlight`` sweeps a marker over its *starred* words in turn, ``ring`` fills a
-ring to a percentage. Transitions also include ``iris`` (a circle opens), ``clock`` (a clock-hand sweep) and
+ring to a percentage. From clippkit and Curvable: ``notify`` slides 1–3 phone notifications in (a message, an
+alert, a bank text), ``stats`` is a grid of 2–4 stat cards counting up (each value a number from the notes, an
+optional delta like "+47%"), ``swap`` turns one word into another letter by letter (a rename, a reversal: "Cheap" →
+"Free"). Transitions also include ``iris`` (a circle opens), ``clock`` (a clock-hand sweep) and
 ``blinds`` (slats open).
 
 ``say`` is the narration for the scene (the scene lasts as long as it takes to say); wrap words in
@@ -86,6 +94,7 @@ an https URL, or for an image scene ``stock:<what to show>`` (a public-domain ph
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -293,6 +302,11 @@ SCHEMA: dict[str, dict[str, Field]] = {
     "typewriter": {"title": _short(40, False), "text": _short(110)},
     "highlight": {"text": _short(80)},
     "ring": {"value": _number, "suffix": _unit("suffix"), "label": _short(40)},
+    # From clippkit (toast-card) and Curvable motion (stats-grid, text-swap), same file
+    "notify": {"items": _list(1, 3, _object(app=_short(18), title=_short(36), text=_short(70, False), time=_short(8, False)))},
+    "stats": {"title": _short(40, False), "stats": _list(2, 4, _object(value=_short(8), label=_short(18), delta=_short(8, False))),
+              "highlight": _index},
+    "swap": {"from": _short(14), "to": _short(14), "label": _short(30, False)},
 }
 def _json_object(where: str, value: Any) -> Mapping[str, Any]:
     if value is MISSING:
@@ -365,12 +379,24 @@ def _ring(f: Mapping[str, Any]) -> str:
     return "" if 0 <= f["value"] <= 100 else "value is a percentage, 0 to 100"
 
 
+def _stats(f: Mapping[str, Any]) -> str:
+    if f["highlight"] >= len(f["stats"]):
+        return f"highlight {f['highlight']} is past the last stat"
+    bad = [s["value"] for s in f["stats"] if not re.search(r"\d", s["value"])]
+    return f"each stat's value is a number (\"247\", \"8s\", \"96%\"), not {bad[0]!r}" if bad else ""
+
+
+def _swap(f: Mapping[str, Any]) -> str:
+    return "from and to must differ" if f["from"].strip().lower() == f["to"].strip().lower() else ""
+
+
 def _highlight(f: Mapping[str, Any]) -> str:
     return "" if "*" in f["text"] else "star the words to highlight: \"the *one* thing\""
 
 
 CHECKS: dict[str, Callable[[Mapping[str, Any]], str]] = {"chart": _chart, "clipping": _clipping, "map": _map, "bars": _bars,
-                                                         "countdown": _countdown, "ring": _ring, "highlight": _highlight}
+                                                         "countdown": _countdown, "ring": _ring, "highlight": _highlight,
+                                                         "stats": _stats, "swap": _swap}
 
 
 def files(value: Any) -> list[str]:

@@ -33,9 +33,9 @@ $look
 - In scenes never name a colour. "tone" (problem / solution) says what a line means and the theme
   colours it.
 - One idea per scene, and every scene a new kind of picture: never two that look alike in a row (the
-  check refuses it). Title, statement, badge, quote, chapter, endcard, glitch, typewriter and highlight
-  are all text cards; bullets, points, steps and stack are all lists; counter, stat, ring and countdown
-  are all big numbers. Between two text cards put a drawing, a
+  check refuses it). Title, statement, badge, quote, chapter, endcard, glitch, typewriter, highlight,
+  swap and notify are all text cards; bullets, points, steps and stack are all lists; counter, stat, ring,
+  countdown and stats are all big numbers. Between two text cards put a drawing, a
   chart, a map or a custom scene. The first 10 s set the pace: at most one text card in them.
 - A transition only when the change means something: burn = a jump in time, flash = a reveal,
   zoom = going deeper, whip = a contrast, fade = calm, cut = a hard stop, iris = a focus on one thing,

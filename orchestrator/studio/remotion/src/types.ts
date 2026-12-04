@@ -182,7 +182,11 @@ export interface GlitchScene extends SceneBase { type: "glitch"; text: string; s
 export interface TypewriterScene extends SceneBase { type: "typewriter"; title: string; text: string; }
 export interface HighlightScene extends SceneBase { type: "highlight"; text: string; }
 export interface RingScene extends SceneBase { type: "ring"; value: number; suffix: string; label: string; }
-export type KineticScene = ChapterScene | EndCardScene | CountdownScene | GlitchScene | TypewriterScene | HighlightScene | RingScene;
+export interface NotifyScene extends SceneBase { type: "notify"; items: {app: string; title: string; text: string; time: string}[]; }
+export interface StatsScene extends SceneBase { type: "stats"; title: string; stats: {value: string; label: string; delta: string}[]; highlight: number; }
+export interface SwapScene extends SceneBase { type: "swap"; from: string; to: string; label: string; }
+export type KineticScene = ChapterScene | EndCardScene | CountdownScene | GlitchScene | TypewriterScene | HighlightScene | RingScene |
+  NotifyScene | StatsScene | SwapScene;
 
 export type Scene = KineticScene | ExplainerScene | MapScene | TitleScene | BulletsScene | CodeScene | StatScene | ImageScene | CompareScene | TerminalScene |
   ChartScene | DiagramScene | QuoteScene | TimelineScene | ClippingScene | PostScene | MemeScene | BeforeAfterScene |

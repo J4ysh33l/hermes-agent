@@ -130,6 +130,28 @@ class StoryboardTest(unittest.TestCase):
         self.assertEqual(rules.look_of("glitch"), rules.look_of("title"))  # two text cards in a row read alike
         self.assertEqual(rules.look_of("ring"), rules.look_of("stat"))
 
+    def test_the_clippkit_and_curvable_scenes_are_checked(self):
+        board = storyboard.parse({"scenes": [
+            {"type": "notify", "say": "Then the texts came.", "items": [{"app": "Bank", "title": "Payment declined"},
+                                                                        {"app": "Mum", "title": "Call me", "time": "2m"}]},
+            {"type": "stats", "say": "The numbers.", "stats": [{"value": "247", "label": "Videos", "delta": "+47%"},
+                                                               {"value": "8s", "label": "Render"}], "highlight": 1},
+            {"type": "swap", "say": "Cheap became free.", "from": "Cheap", "to": "Free"}]}, self.folder)
+        self.assertEqual([s.type for s in board.scenes], ["notify", "stats", "swap"])
+        self.assertEqual(board.scenes[0].fields["items"][0]["time"], "")  # drawn as "now"
+        self.assertEqual(board.scenes[1].fields["highlight"], 1)
+        self.refused({"scenes": [{"type": "stats", "say": "x.", "stats": [{"value": "lots", "label": "a"},
+                                                                          {"value": "2", "label": "b"}]}]}, "is a number")
+        self.refused({"scenes": [{"type": "stats", "say": "x.", "stats": [{"value": "1", "label": "a"}, {"value": "2", "label": "b"}],
+                                  "highlight": 2}]}, "past the last stat")
+        self.refused({"scenes": [{"type": "notify", "say": "x.", "items": []}]}, "")
+        self.refused({"scenes": [{"type": "swap", "say": "x.", "from": "Free", "to": "free"}]}, "must differ")
+        self.assertEqual(rules.look_of("swap"), rules.look_of("title"))
+        self.assertEqual(rules.look_of("stats"), rules.look_of("stat"))
+        notes = "We made 247 videos."
+        self.assertEqual(rules.evidence("s1", {"type": "stats", "stats": [{"value": "247", "label": "Videos"}]}, notes), [])
+        self.assertTrue(rules.evidence("s1", {"type": "stats", "stats": [{"value": "999", "label": "Videos"}]}, notes))
+
     def test_the_explainer_scenes_of_edit_work_in_a_faceless_short(self):
         board = storyboard.parse({"scenes": [
             {"type": "counter", "say": "Seventy percent.", "value": 70, "suffix": "%", "label": "paid out of *pocket*"},
