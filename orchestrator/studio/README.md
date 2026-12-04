@@ -143,7 +143,7 @@ the top. Parts of a scene (list items, bars, boxes, events, "after") arrive on t
   first sentence starts. Captions are the script as written, its time split over the words by length
   (not Whisper, which drops Hindi in mixed clips).
 - **Quality** (all under `studio:` in brief.yaml): 1080×1920 at 30 fps, H.264 `crf 17` with x264 `slow`,
-  JPEG frames at 95, yuv420p, AAC 320k. One frame at a time (`video_concurrency: 1`) for the 4 GB host.
+  JPEG frames at 95, yuv420p, AAC 320k. Two frames at a time (`video_concurrency: 2`: about half the time of one, ~1–2 GB on the 4 GB host; set 1 if it runs short).
 - **Each job keeps its folder** in `$HERMES_HOME/studio/video/<time>/`: voice.wav, props.json, assets,
   render.log. To preview templates live: `cd orchestrator/studio/remotion && npx remotion studio`.
 - **Versions:** Remotion 4.0.542, React 19.2.9 (exact pins in `remotion/package.json`). Remotion is free

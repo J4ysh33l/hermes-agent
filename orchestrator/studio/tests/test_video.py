@@ -441,8 +441,10 @@ class RenderTest(unittest.TestCase):
         s = settings.parse({"studio": {"video_crf": 16, "video_preset": "slower", "video_browser": "/x/chrome"}})
         args = video.render_args(s, Path("/job"), Path("/out.mp4"))
         for flag in ("--crf=16", "--x264-preset=slower", "--jpeg-quality=95", "--audio-bitrate=320k",
-                     "--pixel-format=yuv420p", "--concurrency=1", "--browser-executable=/x/chrome"):
+                     "--pixel-format=yuv420p", "--concurrency=2", "--browser-executable=/x/chrome"):
             self.assertIn(flag, args)
+        one = settings.parse({"studio": {"video_concurrency": 1}})  # a short host can still go back to one frame
+        self.assertIn("--concurrency=1", video.render_args(one, Path("/job"), Path("/out.mp4")))
 
     def test_unknown_preset_is_refused(self):
         with self.assertRaises(ValueError):
