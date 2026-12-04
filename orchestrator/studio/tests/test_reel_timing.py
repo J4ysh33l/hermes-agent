@@ -84,9 +84,9 @@ def test_vocab_json_is_what_lib_exports(style):
 
 def test_lips_turn_each_word_into_mouth_shapes_over_its_time():
     from orchestrator.studio.reel import lips
-    assert lips.phones("Silent.") == ["S", "AY", "L", "AH", "N", "T"]          # the dictionary, punctuation dropped
-    assert lips.phones("Quorbix")[:3] == ["K", "W", "AO"]                       # not in it: spelling rules
-    assert lips.phones("miner's")[-1] == "Z" and lips.phones("42")[0] == "F"
+    assert lips.codes("Silent.") == "BdHcBB"                                     # S AY L AH N T; lowercase = vowel
+    assert lips.codes("Quorbix")[:3] == "BFe"                                   # not in the dictionary: spelling rules
+    assert lips.codes("miner's")[-1] == "B" and lips.codes("42")[0] == "G"
     got = lips.shapes("mob", 1.0, 1.4)                                         # M → closed, AA → wide, B → closed
     assert [m for _, m in got] == ["A", "D", "A"] and got[0][0] == 1.0
     assert got[1][0] == pytest.approx(1.1) and got[2][0] == pytest.approx(1.3)  # the vowel held twice as long

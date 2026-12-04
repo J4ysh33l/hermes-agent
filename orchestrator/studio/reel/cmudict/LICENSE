@@ -1,6 +1,7 @@
-cmudict-en-us.dict.gz: the CMU Pronouncing Dictionary as shipped with the CMU Sphinx US English acoustic model
-(via Rhubarb Lip Sync 1.14.0, res/sphinx/cmudict-en-us.dict), gzipped, otherwise unchanged. Used by reel/lips.py
-to turn script words into mouth shapes.
+mouths.txt.xz: derived from the CMU Pronouncing Dictionary as shipped with the CMU Sphinx US English acoustic model
+(via Rhubarb Lip Sync 1.14.0, res/sphinx/cmudict-en-us.dict): each word's first pronunciation turned into mouth shapes
+by reel/lips.py (`python -m orchestrator.studio.reel.lips build <cmudict-en-us.dict>`). Used to lip-sync talking
+characters.
 
 Copyright (c) 2015 Alpha Cephei Inc. All rights reserved.
 
