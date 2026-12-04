@@ -66,6 +66,7 @@ class Narrator:
     source: Mapping[str, Any] = field(default_factory=dict)  # the reference clip the voice file was cloned from
     reference: Mapping[str, Any] = field(default_factory=dict)  # what the reference clip measured
     guide: str = ""  # voice.md
+    clone_to: str = ""  # where clone --narrator writes ("" = file): a re-clone that does not replace the voice in use
 
     def writer_guide(self) -> str:
         """voice.md's "For the writer" section: how to write for this voice and when to use each mark."""
@@ -114,7 +115,8 @@ def parse(name: str, raw: Mapping[str, Any], guide: str = "") -> Narrator:
         flat=Flat(_num(flat, "min_range", 6, 0, 30, f"{where} flat"), _num(flat, "max_share", 0.35, 0, 1, f"{where} flat"),
                   _num(flat, "block", 1.0, 0.2, 4, f"{where} flat"), _num(flat, "stretch", 3, 1, 20, f"{where} flat"),
                   int(_num(flat, "retries", 1, 0, 4, f"{where} flat"))),
-        source=dict(raw.get("source") or {}), reference=dict(raw.get("reference") or {}), guide=guide)
+        source=dict(raw.get("source") or {}), reference=dict(raw.get("reference") or {}), guide=guide,
+        clone_to=str(raw.get("clone_to", "")))
 
 
 def names(folder: Path = FOLDER) -> list[str]:

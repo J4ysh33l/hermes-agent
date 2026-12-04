@@ -253,10 +253,10 @@ def clone_narrator(settings: Settings, home: Path, name: str, source: Path) -> t
         who = narrators.load(name)
     except narrators.NarratorError as exc:
         raise VoiceError(str(exc)) from None
-    if not who.file:
+    if not (who.clone_to or who.file):
         raise VoiceError(f"narrators/{name}/voice.yaml has no file: to write the voice to")
     src = who.source
-    own = replace(settings, omni_voice=who.file)
+    own = replace(settings, omni_voice=who.clone_to or who.file)
     return clone(own, home, source, str(src.get("words") or ""), "en", start=float(src.get("start") or 0),
                  end=float(src.get("end") or 0), separate=bool(src.get("separate")), keep_gap=NATURAL_GAP)
 

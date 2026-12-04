@@ -1,6 +1,6 @@
 # The ink-head narrator, in numbers (voice.md says the same in words).
 description: brisk deadpan storyteller, third person past tense, catastrophe told flat, a dry button line
-file: voices/roblox-narrator.pt      # no ink-head reference clip yet: the roblox narrator's voice, read by this profile's rules
+file: voices/roblox-cinematic.pt     # no ink-head reference clip yet: the roblox narrator's voice (your pick), read by this profile's rules
 
 source:                              # the reference to clone from once the user shares it (not the canary demo)
   clip: ""                           # "Why Perfect Railroads Don't Work" (v2): only its transcript is here so far

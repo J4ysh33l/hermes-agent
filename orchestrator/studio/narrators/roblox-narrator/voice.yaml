@@ -1,6 +1,10 @@
 # The roblox-cinematic narrator, in numbers (voice.md says the same in words).
 description: young first-person storyteller, quick and matter-of-fact, lands twists with a held breath
-file: voices/roblox-narrator.pt      # inside $HERMES_HOME/studio; made by: python -m orchestrator.studio clone --narrator roblox-narrator <source>
+file: voices/roblox-cinematic.pt     # inside $HERMES_HOME/studio: your pick (2026-12-04) of the two clones, the first one's timbre;
+                                     # the pace and pauses come from this profile, not from the clip
+# voices/roblox-narrator.pt: the re-clone (music separated, pauses kept), lighter and closer in pitch; you preferred the
+# first clone's voice. Made by: python -m orchestrator.studio clone --narrator roblox-narrator <source> (writes `clone_to`)
+clone_to: voices/roblox-narrator.pt
 
 source:                              # the reference clip (the user's upload, not a demo render)
   clip: "The Rich Live Above the Clouds (Part 1)"   # roblox story short, 119.7 s

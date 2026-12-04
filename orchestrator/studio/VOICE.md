@@ -11,8 +11,8 @@ How a voice must sound lives in its own folder, `narrators/<name>/`, apart from 
 | narrator | page profile | voice file | cloned from |
 |---|---|---|---|
 | `me` | default | `voices/me.pt` | your recording (2026-11-25); its audio is not in the repo |
-| `roblox-narrator` | roblox-cinematic | `voices/roblox-narrator.pt` | "The Rich Live Above the Clouds (Part 1)", 21.5–33.4 s, music separated out, pauses kept |
-| `ink-narrator` | ink-head | `voices/roblox-narrator.pt` for now | no ink-head clip yet (v2 "Perfect Railroads" is only a transcript); never the canary demo |
+| `roblox-narrator` | roblox-cinematic | `voices/roblox-cinematic.pt` (your pick) | the first clone of "The Rich Live Above the Clouds (Part 1)". The re-clone (21.5–33.4 s, music separated, pauses kept) is `voices/roblox-narrator.pt`: you preferred the first one's voice with the new pace and pauses |
+| `ink-narrator` | ink-head | `voices/roblox-cinematic.pt` for now | no ink-head clip yet (v2 "Perfect Railroads" is only a transcript); never the canary demo |
 
 - `voice.md`: the voice in words (who is speaking, pace, pauses, pitch, each delivery mark, examples from the
   reference with measured pauses, what to avoid). Its "For the writer" section goes into the script prompt.

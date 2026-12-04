@@ -17,8 +17,8 @@ in `/opt/hermes-setup`. At the start of a studio session:
 - `export HERMES_HOME=/home/user/faceless-home`
 - link Remotion if `orchestrator/studio/remotion/node_modules` is missing:
   `ln -s /opt/hermes-setup/orchestrator/studio/remotion/node_modules orchestrator/studio/remotion/node_modules`
-- the voice files: copy the cloned voices (`me.pt`, `roblox-narrator.pt`; one per narrator in
-  `orchestrator/studio/narrators/`) from the private handoff repo if any is missing:
+- the voice files: copy the cloned voices (`me.pt`, `roblox-cinematic.pt`, `roblox-narrator.pt`: the files
+  `orchestrator/studio/narrators/*/voice.yaml` name) from the private handoff repo if any is missing:
   `git -C /home/user/hermes-handoffs pull -q && cp -n /home/user/hermes-handoffs/voices/*.pt $HERMES_HOME/studio/voices/`
   (the repo is J4ysh33l/hermes-handoffs; attach it with add_repo if it is not in the session).
 - Three.js reel styles (roblox-cinematic, ink-head): `python -m orchestrator.studio reel demo <style>` (no

@@ -2,11 +2,14 @@
 
 The voice of the roblox-cinematic reels. It is cloned from the narrator of the user's reference short
 "The Rich Live Above the Clouds (Part 1)", and only from that clip: never from a demo render (the snail convoy
-or the canary). The numbers are in `voice.yaml`; this page is how the voice must sound.
+or the canary). The voice in use is the first clone (`voices/roblox-cinematic.pt`), your pick by ear on
+2026-12-04 (its timbre), and the pace and pauses on this page come from this profile. The re-clone with the
+music separated and pauses kept (`voices/roblox-narrator.pt`) sounded lighter and higher (171 Hz against
+136 Hz), and you preferred the first. The numbers are in `voice.yaml`; this page is how the voice must sound.
 
 ## Who is speaking
 
-A young narrator (around 200 Hz, light and clear) telling his own story in the first person. He sits at the
+A young narrator (the reference is around 200 Hz; the clone in use speaks lower, ~136 Hz) telling his own story in the first person. He sits at the
 bottom of the world he describes and is not angry about it: matter-of-fact, a little amused, never pleading.
 He sounds like he is telling a friend something unbelievable that happened to him last week. He is close to
 the microphone, dry, and has no radio or trailer voice. He shows emotion through emphasis and timing, never
