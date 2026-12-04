@@ -159,5 +159,25 @@ class CriticAndLibrary(unittest.TestCase):
                           reel_job.saved_text(home, "ink-head", "j1"))
 
 
+NEWS = {"hearing": ("chair", "witness", "senL"), "port": ("gate", "booth", "stacks"), "newsroom": ("anchor", "desk", "wall"),
+        "street": ("lamp", "van", "pavement"), "fab": ("aisle", "wafer", "tool"), "trading": ("desk0", "aisle", "board")}
+
+
+class NewsSets(unittest.TestCase):
+    """The places news stories keep needing are library worlds in both styles, documented with their anchors."""
+
+    def test_both_styles_have_the_news_worlds_in_vocab_and_readme(self):
+        for reel in (INK, RB):
+            vocab = json.loads((reel / "vocab.json").read_text(encoding="utf-8"))
+            readme = (reel / "README.md").read_text(encoding="utf-8")
+            for world, anchors in NEWS.items():
+                with self.subTest(style=reel.parent.name, world=world):
+                    self.assertIn(world, vocab["world"])
+                    row = next((l for l in readme.splitlines() if l.startswith(f"| `{world}` |")), "")
+                    self.assertTrue(row, f"no catalogue row for {world}")
+                    for a in anchors:
+                        self.assertIn(f"`{a}`", row)
+
+
 if __name__ == "__main__":
     unittest.main()

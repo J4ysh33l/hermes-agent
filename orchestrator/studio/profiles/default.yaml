@@ -40,9 +40,10 @@ voice:                      # this page's voice (overrides studio: in brief.yaml
   engine: omnivoice         # your cloned voice (studio.omni_voice; install.sh --omnivoice) | kokoro | edge
   voice_en: am_puck
   voice_hi: hm_omega
-  speed: 1.15               # ~196 words a minute with directions (1.0 measured 167-170 on a 55 s short: too slow)
-  pause: 0.10
-  omni_voice: ""            # a cloned voice file for this page (python -m orchestrator.studio clone --name x ...); "" = studio.omni_voice
+  narrator: me              # narrators/me: how the voice must sound (pace, pauses, delivery marks, flatness limits)
+  speed: 1.0                # × the narrator's pace (narrators/me/voice.yaml: ~185 words a minute with pauses)
+  pause: 0.10               # Kokoro/Edge only: a narrator sets its own pauses
+  omni_voice: ""            # a cloned voice file for this page; "" = the narrator's file (else studio.omni_voice)
 
 writing:                    # for script → storyboard
   format: explainer         # explainer | news | how-it-works | business-case | hindi-explainer

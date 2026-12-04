@@ -8,7 +8,13 @@
                           critique.json {"verdict": "ok" | "fix", "shots": [{shot, point, problem, fix}]}; the gate keeps
                           only fixes for real shots that name a rubric point. The stills' safe-area probe
                           (reel/safe.py: heads under the captions or cut by the frame) goes to the critic as facts
-    run 3  reel fix       only on "fix": shots.json again, the script locked (the voice is already recorded)
+    run 3  reel fix       the critic's fixes and every problem the stills' blocking checks measured (reel/safe.py:
+                          a face hidden or crossed, a back to the camera, heads cut, overlapping or under the captions,
+                          someone sunk into the floor, a washed-out frame): shots.json again, the script locked
+    run 4  reel polish    only if the check after the fix (the stills and their checks again) still finds problems:
+                          those problems alone, with the new review sheets
+
+The review stills are the start, middle and end of every shot, labelled, on sheets of six shots (stills.mjs --us).
 
 Hermes checks every answer again. A failed check costs a fix run while runs remain; after the last run a failing
 fix falls back to the last plan that passed. Then the job is ``ready`` and renders in the window like any other:
@@ -30,13 +36,14 @@ from pathlib import Path
 from string import Template
 from typing import Any
 
-from .. import brief, steps
+from .. import brief, handoff, steps
 from . import check, custom, run, safe, speak, words
 from .paths import STYLES, ReelError, home as default_home, reel_dir
 
-RUNS = 3
-SCRIPT, CRITIQUE, FIX = "reel script", "reel critique", "reel fix"
-STAGES = (SCRIPT, CRITIQUE, FIX)
+RUNS = 4
+SCRIPT, CRITIQUE, FIX, POLISH = "reel script", "reel critique", "reel fix", "reel polish"
+STAGES = (SCRIPT, CRITIQUE, FIX, POLISH)
+POINTS = ("--us", "0.12,0.5,0.88")  # the review stills: start, middle and end of every shot
 HERE = Path(__file__).parent
 CHECKER = '''"""Checks a reel's shots.json against its script.json and the style's vocab.json. Written by Hermes; the rules
 are tools/reel/check.py (Hermes runs the same file).
@@ -92,6 +99,31 @@ def _style_files(style: str, job: str, home: Path | None = None) -> dict[str, st
 
 
 RECENT = 5  # videos whose sets the writer is told about
+SHARED = "custom-sets"  # the handoff repo's copy of every style's saved sets: any session, or a hosted Hermes, has them
+
+
+def pull_sets(hand: Any, home: Path, style: str) -> list[str]:
+    """Bring the handoff repo's saved custom sets for this style into this home (the ones it lacks). Returns the names."""
+    folder = f"{SHARED}/{style}"
+    names = hand.list(folder)
+    if "index.json" not in names:
+        return []
+    index = json.loads(hand.read(f"{folder}/index.json") or "{}")
+    mine = custom.saved(home, style)
+    modules = {n: hand.read(f"{folder}/{n}.js") for n in index if n not in mine and f"{n}.js" in names}
+    recent = json.loads(hand.read(f"{folder}/recent.json") or "[]") if "recent.json" in names else None
+    return custom.merge(home, style, index, {n: t for n, t in modules.items() if t is not None}, recent)
+
+
+def share_sets(hand: Any, home: Path, style: str) -> int:
+    """Commit this style's saved sets (index, recent videos, modules) to the handoff repo, after merging its copy in,
+    so no session's sets are lost. Returns the number of files sent (unchanged files cost nothing)."""
+    pull_sets(hand, home, style)
+    out = custom.saved_dir(home, style)
+    files = [f for f in (out / "index.json", out / "recent.json", *sorted(out.glob("*.js"))) if f.is_file()]
+    for f in files:
+        hand.put(f"{SHARED}/{style}/{f.name}", f.read_text(encoding="utf-8"))
+    return len(files)
 
 
 def recent_sets(home: Path, style: str) -> str:
@@ -142,19 +174,25 @@ def shots_prompt(look: Any, notes: str, seconds: float, job: str, home: Path | N
     secs = brief.seconds_of(look, seconds)
     target = brief.target_words(look, secs)
     return brief._fill("reel-shots", job=job, style=look.name, seconds=round(secs), words=target,
+                       delivery=brief.delivery_guide(look) or "No narrator profile: leave \"delivery\" out.",
                        low=round(target * 0.85), high=round(target * 1.1), tone=w["tone"], humour=w["humour"] or "none",
                        language=brief.LANGUAGES[w["language"]], vocab=vocab_text(look.name), notes=notes.strip(),
-                       saved=saved_text(home, look.name, job), recent=recent_sets(home, look.name), hand_in=_hand_in(job))
+                       hooks=", ".join(w.get("hooks") or []) or "the bible's", saved=saved_text(home, look.name, job),
+                       recent=recent_sets(home, look.name), hand_in=_hand_in(job))
 
 
 def critique_prompt(look: Any, job: str, said: list[dict], measured: list[dict] | None = None,
-                    doc: dict | None = None, fell_back: list[dict] | None = None) -> str:
+                    doc: dict | None = None, fell_back: list[dict] | None = None, sheets: list[str] | None = None) -> str:
     refs = list(look.section("render")["references"])
-    found = ("Hermes measured these safe-area problems in the stills (heads under the captions or cut by the frame; "
-             "each fails rubric point 2 unless the shot means it):\n" + safe.text(measured)) if measured else \
-        "Hermes measured no safe-area problems (no head under the captions or cut by the frame)."
+    found = ("Hermes measured these problems in the stills (the blocking checks: faces hidden or crossed, backs to the "
+             "camera, heads cut, overlapping or under the captions, sunk figures, washed-out frames). They go to the fix "
+             "run already, so don't list them again; look for what a measurement can't see:\n" + safe.text(measured)) \
+        if measured else "Hermes measured no blocking problems (no face hidden or crossed, no back to the camera, no head " \
+                         "cut or under the captions, no washed-out frame)."
     found += "\n\n" + _facts(doc or {}, fell_back or [])
+    sheets = sheets or ["sheet.jpg"]
     return brief._fill("reel-critique", job=job, style=look.name, hand_in=_hand_in(job), measured=found,
+                       sheets=", ".join(f"`studio/{job}/stills/{n}`" for n in sheets), count=len(sheets),
                        said="\n".join(f"- shot {s['shot']} ({s['start']:.1f}-{s['end']:.1f} s): \"{s['said']}\"" for s in said),
                        references=(" and the style's reference frames in `studio/" + job + "/references/`" if refs else ""))
 
@@ -177,10 +215,16 @@ def _facts(doc: dict, fell_back: list[dict]) -> str:
 
 
 def fix_prompt(look: Any, job: str, verdict: dict) -> str:
-    fixes = "\n".join(f"- shot {s.get('shot')}" + (f" (rubric point {s['point']})" if s.get("point") else "")
+    fixes = "\n".join(f"- shot {s.get('shot')}" + (" (measured)" if s.get("measured") else
+                                                   f" (rubric point {s['point']})" if s.get("point") else "")
                       + f": {s.get('problem', '')} → {s.get('fix', '')}" for s in verdict.get("shots") or [])
     return brief._fill("reel-fix", job=job, style=look.name, fixes=fixes or "- " + str(verdict.get("notes", "")),
                        hand_in=_hand_in(job))
+
+
+def polish_prompt(look: Any, job: str, measured: list[dict], sheets: list[str]) -> str:
+    return brief._fill("reel-polish", job=job, style=look.name, problems=safe.text(measured), hand_in=_hand_in(job),
+                       sheets=", ".join(f"`studio/{job}/check/{n}`" for n in sheets) or "(none)")
 
 
 def _hand_in(job: str) -> str:
@@ -212,10 +256,16 @@ def start(job: Any, look: Any, notes: str, issue: Callable[[str, Callable[[Any],
     if usable(look):
         raise ReelError(usable(look))
     data(job.folder).mkdir(exist_ok=True)
-    prompt = shots_prompt(look, notes, job.data["seconds"], job.id, home)
     job.data.update(engine="reel", style=look.name, stage=SCRIPT, round=0, runs=1, calls=job.data.get("calls", 0) + 1)
 
     def send(hand: Any) -> int:
+        try:  # the sets earlier videos made in any session, so the writer can reuse them
+            got = pull_sets(hand, home or default_home(), look.name)
+            if got:
+                job.log(f"custom: {', '.join(got)} from the handoff repo")
+        except Exception as exc:  # noqa: BLE001 - a read that fails leaves the writer this home's sets
+            job.log(f"custom: the handoff repo's saved sets not read ({exc})")
+        prompt = shots_prompt(look, notes, job.data["seconds"], job.id, home)
         for path, text in handoff_tools().items():
             hand.put(path, text)
         return hand.send(_style_files(look.name, job.id, home), f"studio {job.id}: {SCRIPT}", prompt)
@@ -280,6 +330,9 @@ def _voice(ctx: Any, job: Any, local: Local) -> None:
     with steps.timed(job.folder, "reel words", "forced alignment → audio/words.json"):
         found = local.words(ctx.home, d)
     job.data["voice_seconds"] = round(float(getattr(sp, "seconds", 0) or 0), 2)
+    job.data["voice_flat"] = list(getattr(sp, "flat", ()) or ())  # the flatness check (voice.flat_problems)
+    if job.data["voice_flat"]:
+        job.log("voice: flat: " + "; ".join(job.data["voice_flat"]))
     job.data["words"] = len(found)
 
 
@@ -322,7 +375,7 @@ def _retry(job: Any, look: Any, issue: Callable, problems: list[str]) -> None:
     d = data(job.folder)
     previous = "\n\n".join(f"// {n}\n{(d / n).read_text(encoding='utf-8')}" for n in ("script.json", "shots.json")
                            if (d / n).is_file()) or "(no readable answer)"
-    if job.data["runs"] >= RUNS - 1:  # the critique needs the last run
+    if job.data["runs"] >= 2:  # one try again at most: the critique and the fix need theirs
         raise ReelError(f"{SCRIPT}: Claude's shots still fail the check: " + "; ".join(problems[:3]))
     job.data["round"] += 1
     prompt = brief.fix(SCRIPT, job.id, shots_prompt(look, job.folder.joinpath("notes.txt").read_text(encoding="utf-8"),
@@ -330,16 +383,32 @@ def _retry(job: Any, look: Any, issue: Callable, problems: list[str]) -> None:
     _ask(job, SCRIPT, prompt, issue)
 
 
+def _review(job: Any, local: Local, folder: str = "stills") -> tuple[dict[str, str | bytes], list[dict], list[dict]]:
+    """Review stills of the plan as it is (start, middle and end of every shot, labelled, on sheets of six shots) →
+    (the files for the handoff repo, the problems the blocking checks measured, the custom modules that fell back)."""
+    d = data(job.folder)
+    sheet = d / folder / "sheet.jpg"
+    sheet.parent.mkdir(exist_ok=True)
+    for old in sheet.parent.glob("sheet-*.jpg"):
+        old.unlink()
+    step = "reel stills" if folder == "stills" else "reel check"
+    with steps.timed(job.folder, step, "540×960, post off: start, middle and end of every shot, with the blocking checks"):
+        local.stills(reel_dir(job.data["style"]), sheet, data=d, post=False, extra=POINTS)
+    files: dict[str, str | bytes] = {}
+    for f in sorted(Path(str(sheet) + ".d").glob("*.jpg")):  # the middle frames, to look closer at one shot
+        if not re.search(r"-[ac]\.jpg$", f.name):
+            files[f"studio/{job.id}/{folder}/{f.name.replace('-b.jpg', '.jpg')}"] = f.read_bytes()
+    sheets = sorted(sheet.parent.glob("sheet-*.jpg")) or ([sheet] if sheet.is_file() else [])
+    for f in sheets:
+        files[f"studio/{job.id}/{folder}/{f.name}"] = f.read_bytes()
+    measured = safe.read(Path(str(sheet) + ".probe.json"))
+    (d / f"{folder}.measured.json").write_text(json.dumps(measured, ensure_ascii=False, indent=1), encoding="utf-8")
+    return files, measured, custom.failed(Path(str(sheet) + ".custom.json"))
+
+
 def _critique(job: Any, look: Any, issue: Callable, local: Local) -> None:
     d = data(job.folder)
-    sheet = d / "stills/sheet.jpg"
-    sheet.parent.mkdir(exist_ok=True)
-    with steps.timed(job.folder, "reel stills", "540×960, post off: the middle frame of every shot"):
-        local.stills(reel_dir(job.data["style"]), sheet, data=d, post=False)
-    frames = sorted(Path(str(sheet) + ".d").glob("*.jpg"))
-    files: dict[str, str | bytes] = {f"studio/{job.id}/stills/{f.name}": f.read_bytes() for f in frames}
-    if sheet.is_file():
-        files[f"studio/{job.id}/stills/sheet.jpg"] = sheet.read_bytes()
+    files, measured, fell_back = _review(job, local)
     rubric = STYLES.parent / str(look.section("render")["critique"])
     files[f"studio/{job.id}/critique.md"] = rubric.read_text(encoding="utf-8") if rubric.is_file() else \
         "(no rubric for this style yet: judge against style.md)"
@@ -348,13 +417,20 @@ def _critique(job: Any, look: Any, issue: Callable, local: Local) -> None:
         if f.is_file():
             files[f"studio/{job.id}/references/{f.name}"] = f.read_bytes()
     job.data["round"] = 0
-    measured = safe.read(Path(str(sheet) + ".probe.json"))
-    fell_back = custom.failed(Path(str(sheet) + ".custom.json"))
-    job.log(f"stills: {len(frames)} frame(s) committed to the handoff repo; safe area: "
+    sheets = sorted(n.rsplit("/", 1)[1] for n in files if re.search(r"/stills/sheet(-\d+)?\.jpg$", n))
+    job.log(f"stills: {len(sheets)} review sheet(s) committed to the handoff repo; blocking checks: "
             + (f"{len(measured)} problem(s)" if measured else "ok")
             + (f"; custom modules that fell back: {', '.join(str(f.get('name')) for f in fell_back)}" if fell_back else ""))
     doc = json.loads((d / "shots.json").read_text(encoding="utf-8"))
-    _ask(job, CRITIQUE, critique_prompt(look, job.id, check.timeline(d), measured, doc, fell_back), issue, files)
+    _ask(job, CRITIQUE, critique_prompt(look, job.id, check.timeline(d), measured, doc, fell_back, sheets), issue, files)
+
+
+def _measured(job: Any, folder: str = "stills") -> list[dict]:
+    try:
+        got = json.loads((data(job.folder) / f"{folder}.measured.json").read_text(encoding="utf-8"))
+        return [m for m in got if isinstance(m, dict)]
+    except (OSError, ValueError):
+        return []
 
 
 def rubric_points(look: Any) -> int:
@@ -405,25 +481,31 @@ def got_critique(ctx: Any, job: Any, hand: Any, look: Any, issue: Callable, loca
     verdict, dropped = gate(verdict, shots, rubric_points(look))
     if dropped:
         job.log(f"{CRITIQUE}: gate: " + "; ".join(dropped[:5]))
+    measured = [m for m in _measured(job) if isinstance(m.get("shot"), int) and 0 <= m["shot"] < max(shots, 1)]
+    if measured:  # measured, not judged: each one is a fix whatever the verdict
+        verdict = {**verdict, "verdict": "fix", "shots": [*verdict.get("shots", []), *(
+            {"shot": m["shot"], "measured": True, "problem": m["problem"], "fix": "make the change it names"} for m in measured)]}
     said = verdict["verdict"]
     job.data["critique"] = said
     if said == "fix" and job.data["runs"] < RUNS:
-        job.log(f"{CRITIQUE}: fix asked for {len(verdict.get('shots') or [])} shot(s)")
+        job.log(f"{CRITIQUE}: fix asked for {len(verdict.get('shots') or [])} change(s)"
+                + (f", {len(measured)} of them measured" if measured else ""))
         _ask(job, FIX, fix_prompt(look, job.id, verdict), issue)
         return said
     job.log(f"{CRITIQUE}: {said}", "ready")
     return said
 
 
-def got_fix(ctx: Any, job: Any, hand: Any, look: Any, issue: Callable, local: Local) -> None:
-    """Run 3 answered: the fixed shots if they pass (the script must not change), else the last plan that passed."""
+def _take(job: Any, hand: Any, look: Any, stage: str) -> bool:
+    """A fix or polish run answered: its shots if they pass the check (the script must not change), else the last
+    plan that passed. True when the new shots were taken."""
     d = data(job.folder)
     try:
         shots = _fetch(hand, job, ("shots.json",))["shots.json"]
         script = hand.read(f"studio/{job.id}/script.json")
     except ReelError as exc:
-        job.log(f"{FIX}: {exc}; rendering the plan that passed before", "ready")
-        return
+        job.log(f"{stage}: {exc}; rendering the plan that passed before", "ready")
+        return False
     good = (d / "shots.good.json").read_text(encoding="utf-8")
     keep = {f: f.read_text(encoding="utf-8") for f in (d / "custom").glob("*.js")} if (d / "custom").is_dir() else {}
     (d / "shots.json").write_text(shots, encoding="utf-8")
@@ -438,10 +520,34 @@ def got_fix(ctx: Any, job: Any, hand: Any, look: Any, issue: Callable, local: Lo
         for f, text in keep.items():  # the modules the plan that passed was checked with
             f.write_text(text, encoding="utf-8")
         why = "the script changed" if changed else "; ".join(rep.errors[:3])
-        job.log(f"{FIX}: the fixed shots fail the check ({why}); rendering the plan that passed before", "ready")
-        return
+        job.log(f"{stage}: the fixed shots fail the check ({why}); rendering the plan that passed before", "ready")
+        return False
     (d / "shots.good.json").write_text(shots, encoding="utf-8")
-    job.log(f"{FIX}: fixed shots pass the check", "ready")
+    return True
+
+
+def got_fix(ctx: Any, job: Any, hand: Any, look: Any, issue: Callable, local: Local) -> None:
+    """Run 3 answered: take the fixed shots, then check them again (stills and blocking checks): problems left go
+    to a short polish run while one remains; none → ready."""
+    if not _take(job, hand, look, FIX):
+        return
+    files, measured, _ = _review(job, local, "check")
+    if not measured:
+        job.log(f"{FIX}: fixed shots pass the check; the check after the fix found nothing", "ready")
+        return
+    if job.data["runs"] >= RUNS:
+        job.log(f"{FIX}: fixed shots pass the check; {len(measured)} problem(s) left and no run left: rendering "
+                "as it is (the quality report lists them)", "ready")
+        return
+    job.log(f"{FIX}: fixed shots pass the check; the check after the fix found {len(measured)} problem(s)")
+    _ask(job, POLISH, polish_prompt(look, job.id, measured, sorted(n.rsplit("/", 1)[1] for n in files if "/sheet" in n)),
+         issue, files)
+
+
+def got_polish(ctx: Any, job: Any, hand: Any, look: Any, issue: Callable, local: Local) -> None:
+    """Run 4 answered: its shots if they pass, else the plan before; ready either way (the render measures again)."""
+    if _take(job, hand, look, POLISH):
+        job.log(f"{POLISH}: polished shots pass the check", "ready")
 
 
 def _same(text: str, path: Path) -> bool:
@@ -451,7 +557,7 @@ def _same(text: str, path: Path) -> bool:
         return False
 
 
-STEPS: dict[str, Callable[..., Any]] = {SCRIPT: got_script, CRITIQUE: got_critique, FIX: got_fix}
+STEPS: dict[str, Callable[..., Any]] = {SCRIPT: got_script, CRITIQUE: got_critique, FIX: got_fix, POLISH: got_polish}
 
 
 # ---------------------------------------------------------------- render
@@ -481,6 +587,13 @@ def render(ctx: Any, job: Any, look: Any, local: Local, qc_run: Callable[..., An
             job.log(f"custom: saved {', '.join(kept)} for later videos")
     except OSError as exc:
         job.log(f"custom: not saved ({exc})")
+    try:  # and in the handoff repo, for the next session and a hosted Hermes
+        hand = handoff.repo(ctx.http, ctx.secrets, ctx.settings.handoff_repo)
+        if hand.ready:
+            sent = share_sets(hand, ctx.home, job.data["style"])
+            job.log(f"custom: {sent} saved-set file(s) in the handoff repo ({SHARED}/{job.data['style']}/)")
+    except Exception as exc:  # noqa: BLE001 - the video is made; sharing its sets must not lose it
+        job.log(f"custom: not shared to the handoff repo ({exc})")
     seconds = _duration(video_path)
     shots = check.timeline(d)
     cover = job.folder / "cover.png"
@@ -496,7 +609,7 @@ def render(ctx: Any, job: Any, look: Any, local: Local, qc_run: Callable[..., An
     job.log(f"reel: {seconds:.1f} s, {len(shots)} shots, critique {job.data.get('critique', '-')}")
     if unsafe:
         job.log("safe area: " + "; ".join(f"shot {f['shot']}: {f['problem']}" for f in unsafe[:5]))
-    qc = report.summary() + ("\nsafe area: " + ("ok" if not unsafe else f"{len(unsafe)} problem(s)\n" + safe.text(unsafe)))
+    qc = report.summary() + "".join(f"\n⚠️ flat voice: {p}" for p in job.data.get("voice_flat") or ()) + ("\nsafe area: " + ("ok" if not unsafe else f"{len(unsafe)} problem(s)\n" + safe.text(unsafe)))
     if fell_back:
         job.log("custom: fell back: " + "; ".join(f"{f.get('name')}: {f.get('error')}" for f in fell_back[:5]))
         qc += "\ncustom sets/props that fell back to the library:\n" + custom.text(fell_back)

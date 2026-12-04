@@ -27,12 +27,19 @@
   "dark",
   "office",
   "gloom",
-  "night"
+  "night",
+  "fab"
  ],
  "world": [
   "mine",
   "office",
-  "room"
+  "room",
+  "hearing",
+  "port",
+  "newsroom",
+  "street",
+  "fab",
+  "trading"
  ],
  "in": [
   "cut",

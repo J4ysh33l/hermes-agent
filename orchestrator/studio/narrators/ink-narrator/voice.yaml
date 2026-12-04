@@ -1,0 +1,42 @@
+# The ink-head narrator, in numbers (voice.md says the same in words).
+description: brisk deadpan storyteller, third person past tense, catastrophe told flat, a dry button line
+file: voices/roblox-cinematic.pt     # no ink-head reference clip yet: the roblox narrator's voice (your pick), read by this profile's rules
+
+source:                              # the reference to clone from once the user shares it (not the canary demo)
+  clip: ""                           # "Why Perfect Railroads Don't Work" (v2): only its transcript is here so far
+  start: 0
+  end: 0
+  separate: true
+  words: ""
+
+reference:                           # from the v2 transcript's timings (references/scripts/v2_railroads.vtt)
+  words: 234
+  seconds: 65
+  wpm: 216                           # with pauses: brisk, few long gaps
+  pitch_hz: 199                      # the style bible's note on v2's voice
+
+pace:
+  wpm: 190                           # the writer's budget: the bible asks 150–175 words for ~62 s
+  speaking_wpm: 220
+  slack: 0.2
+
+pauses:                              # brisk: short gaps, the voice runs sentences together
+  sentence: 0.3
+  question: 0.35
+  scene: 0.5
+  jitter: 0.2
+
+delivery:
+  punch: {before: 0.35, after: 0.5, speed: 0.95, alone: true}   # the quoted insult's sting, the flat catastrophe
+  twist: {before: 0.45, after: 0.2, speed: 1.0, alone: true}    # "Then summer comes," "Then one night,"
+  land:  {before: 0.6, after: 0.0, speed: 0.92, alone: true}    # the button line
+  aside: {before: 0.15, after: 0.2, speed: 1.08}                # "Meanwhile," a wry aside
+  list:  {before: 0.0, after: 0.25, speed: 1.06}
+  quote: {before: 0.3, after: 0.4, speed: 0.97, alone: true}    # "You're wrecking my railroad."
+
+flat:
+  min_range: 7                       # deadpan, but only the catastrophe line is flat on purpose
+  max_share: 0.35
+  block: 1.0
+  stretch: 3
+  retries: 1

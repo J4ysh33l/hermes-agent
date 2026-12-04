@@ -19,6 +19,8 @@ Every module must pass, in order:
 On top of the static check the browser blocks every request that is not a local file (tools/custom-src.mjs), so a
 module can neither fetch nor send anything. Modules of finished videos are saved under
 $HERMES_HOME/studio/custom-sets/<style>/ with their briefs; the next video's writer gets them and may reuse them.
+After each render they are also committed to the handoff repo (custom-sets/<style>/), and every new video pulls the
+ones its home lacks from there (merge), so another session or a hosted Hermes has them too.
 
 Standard library only: the handoff repo runs this file in tools/reel/ (through check.py).
 """
@@ -177,3 +179,32 @@ def saved(home: Path, style: str) -> dict[str, dict]:
         if NAME.match(name) and f.is_file() and not problems(src := f.read_text(encoding="utf-8")):
             got[name] = {**c, "src": src}
     return got
+
+
+def merge(home: Path, style: str, index: dict, modules: dict[str, str], recent: list | None) -> list[str]:
+    """Add another copy's saved modules (the handoff repo's) to this home's: the ones this home lacks and that pass the
+    static check; this home's own win. The longer list of recent videos is kept. Returns the names added."""
+    out = saved_dir(home, style)
+    try:
+        mine = json.loads((out / "index.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        mine = {}
+    added = []
+    for name, c in index.items() if isinstance(index, dict) else []:
+        src = modules.get(name)
+        if name in mine or not NAME.match(name) or not isinstance(c, dict) or src is None or problems(src):
+            continue
+        out.mkdir(parents=True, exist_ok=True)
+        (out / f"{name}.js").write_text(src, encoding="utf-8")
+        mine[name] = {"kind": c.get("kind", "world"), "brief": c.get("brief", ""), "fallback": c.get("fallback")}
+        added.append(name)
+    if added:
+        (out / "index.json").write_text(json.dumps(mine, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    try:
+        had = json.loads((out / "recent.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        had = []
+    if isinstance(recent, list) and len(recent) > len(had):
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "recent.json").write_text(json.dumps(recent[-20:]) + "\n", encoding="utf-8")
+    return added

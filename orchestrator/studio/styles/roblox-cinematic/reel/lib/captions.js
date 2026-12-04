@@ -1,5 +1,6 @@
 // One-word captions (STYLE_PROMPT 4): lime-yellow #E8FF3A Fredoka 700, thick black stroke under the fill, soft drop
 // shadow, pop-in 0.55 → 1.12 → 1.0 over 120 ms (easeOutBack), baseline at 72 % height, emphasis words 1.35×.
+// A word wider than 90 % of the frame (stroke included) is drawn smaller to fit, pop and emphasis too.
 // A word stays until the next starts; gaps over 0.75 s clear. Drawn on the 2D output canvas after the WebGL frame.
 export function createCaptions({ ctx, W, H, words = [], offset = 0.4, emphasis = [], scale = W / 1080, maxHold = 0.75, color = "#E8FF3A" }) {
   const EMPH = new Set(emphasis.map((w) => w.toLowerCase()));
@@ -15,9 +16,11 @@ export function createCaptions({ ctx, W, H, words = [], offset = 0.4, emphasis =
     const s = (0.55 + 0.45 * back) * (EMPH.has(clean.toLowerCase()) ? 1.35 : 1) * scale;
     const text = /^\d/.test(clean) || /^[A-Z][a-z]+$/.test(clean) && w.proper ? clean : clean.toLowerCase();
     ctx.save();
-    ctx.translate(W / 2, H * 0.72); ctx.scale(s, s);
+    ctx.font = '700 112px "Fredoka"';
+    const fit = Math.min(s, (W * 0.9) / (ctx.measureText(text).width + 22));  // a long word shrinks to 90 % of the width
+    ctx.translate(W / 2, H * 0.72); ctx.scale(fit, fit);
     ctx.globalAlpha = Math.min(1, age / 0.04);
-    ctx.font = '700 112px "Fredoka"'; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     ctx.lineJoin = "round"; ctx.miterLimit = 2;
     ctx.shadowColor = "rgba(0,0,0,.6)"; ctx.shadowBlur = 8 * scale; ctx.shadowOffsetY = 5 * scale;
     ctx.lineWidth = 22; ctx.strokeStyle = "#000"; ctx.strokeText(text, 0, 0);

@@ -74,6 +74,7 @@ the top level and use its name like a library type:
            "brief": "US Senate hearing room: raised wooden dais with nameplates and mics, seal and flags, a witness table"}},
 "worlds": {"senate": "senateHearing"}
 ```
+(The library now has a `hearing` world: this example only shows a module's shape. Write one when no library set fits.)
 A prop is `"kind": "prop"` (optional `"fallback"`: a library prop), placed like any prop (`{"type": "nameplate", "pos": …}`).
 The module (`custom/<name>.js`) is one function, with no imports and no `document`, `window`, `Math.random` or `Date`
 (reel/custom.py refuses them; the page runs with no network):
@@ -110,6 +111,12 @@ A worked example: `example/custom/senateHearing.js` (next to this file in the jo
 | `office` | B | open-plan office: blue-grey carpet tiles, pale walls, three windows on the back wall (z −13), ceiling light panels, six desks with monitors and clutter in two rows (x ±2.2, z −2.5 / −5.5 / −8.5), the manager's door with a sign at the end of the aisle | `desk1`…`desk6` (the chairs: an actor there sits facing its monitor, −z), `desk` (= desk1), `aisle`, `door`, `front`, `window`, `bossDoor` | `office` (default), `gloom`, `night` |
 | `room` | B | the "punishment room": sickly green brick, grey tiles, a window on the left wall with a flat yellow light shaft, a red-rimmed clock (its second hand ticks), a bare desk with a chair facing +z, a corner chair facing +x with a box for feet, a door on the right | `chair` (sits facing +z, the camera side), `corner` (faces +x), `clock`, `door`, `window`, `centre` | `gloom` (default), `office`, `night` |
 
+| `hearing` | B | Senate hearing room (`lib/news.js`): wood-panelled walls, blue tiles, a raised dais with five red high-back seats, nameplates and mics, the seal (`seal`, `sealLine`) and two flags behind; a witness table with green baize, its nameplate (`witness`) and mic; two rows of gallery chairs. Options: `names` (five nameplates) | `chair` (the chairman's seat), `senL`, `senR`, `seat0`…`seat4`, `witness` (sit there, facing the dais), `table`, `dais`, `gallery`, `aisle` (stand between table and dais) | `office` (default), `daylight`, `gloom`, `night` |
+| `port` | B | container port: concrete quay, the sea, stacks of ribbed shipping containers, two yellow gantry cranes, a customs gate across the road (booth, striped barrier down, red sign gantry: `sign`, default "CUSTOMS"). Options: `sign`, `seed`, `grade` | `gate` (on the road before the barrier, facing the camera), `booth` (the officer), `barrier`, `road`, `stacks`, `quay`, `crane` | `daylight` (default), `office`, `gloom`, `night` |
+| `newsroom` | B | TV news studio: a video wall with a BREAKING NEWS band and a headline (`banner`, `headline`), anchor desk with the channel logo (`logo`, default "NEWS 24"), two studio cameras with red tally lights, ceiling lights | `anchor` (sit at the desk), `desk`, `wall`, `floor`, `camera` | `office` (default), `daylight`, `gloom`, `night` |
+| `street` | B | a city street at night: road with centre lines, pavements, façades with lit windows, street lamps with pools of light, a "24H" sign (`sign`), a parked white van. Options: `sign`, `seed`, `grade` | `pavement`, `lamp` (under a lamp), `van` (at the van's back), `door` (by the 24H door), `road`, `far` | `night` (default), `gloom`, `office`, `daylight` |
+| `fab` | B | chip clean room in yellow lithography light: rows of tools with screens and status lights along both walls, an overhead rail with a wafer pod riding it, a wafer on a stand mid-aisle | `aisle`, `wafer`, `tool` (at a tool, facing it), `end`, `door` | `fab` (default: the yellow light), `office`, `gloom`, `night` |
+| `trading` | B | trading floor: twelve desks with two red/green chart screens each, a big falling chart and a scrolling ticker on the back wall (`ticker`: `[["NVDA", "-4.2%"], …]`) | `desk0`…`desk11` (sit facing the screens), `desk`, `aisle`, `board`, `front` | `office` (default), `daylight`, `gloom`, `night` |
 Look B sets are toon-shaded with ink outlines, one hard key light, no bloom and no DOF (the bible §3).
 
 ### Cast (`lib/figure.js`): `"cast": {"name": {"preset", ...options}}`

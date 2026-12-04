@@ -30,7 +30,7 @@ from typing import Any
 from orchestrator.brief.net import Http
 
 from . import profile as profiles
-from . import audio, broll, custom, direction, sound, voice
+from . import audio, broll, custom, direction, narrator, sound, voice
 from .profile import Profile
 from .settings import Keys, Settings
 from .rules import ALIASES
@@ -179,9 +179,16 @@ def check_countries(board: Storyboard, world: Path = WORLD) -> Storyboard:
 def voiced(settings: Settings, look: Profile) -> Settings:
     """The studio settings with the page profile's voice in place of studio.engine/voice/speed/pause."""
     v = look.section("voice")
-    own = str(v.get("omni_voice") or "")  # this profile's cloned voice file ("" = the studio's)
+    own = str(v.get("omni_voice") or "")  # this profile's cloned voice file ("" = the narrator's, else the studio's)
+    who = str(v.get("narrator") or "") or settings.narrator  # narrators/<name>: how this page's voice must sound
+    if who and not own:
+        try:
+            own = narrator.load(who).file
+        except narrator.NarratorError as exc:
+            raise VideoError(str(exc)) from None
     return replace(settings, engine=v["engine"], voice_en=v["voice_en"], voice_hi=v["voice_hi"],
-                   speed=float(v["speed"]), pause=float(v["pause"]), omni_voice=own or settings.omni_voice)
+                   speed=float(v["speed"]), pause=float(v["pause"]), omni_voice=own or settings.omni_voice,
+                   narrator=who)
 
 
 def make(http: Http, keys: Keys, settings: Settings, home: Path, board: Storyboard, out: Path,
@@ -225,4 +232,14 @@ def _render(http: Http, keys: Keys, settings: Settings, home: Path, board: Story
         tail = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["no error text"]
         raise VideoError(f"Remotion failed: {tail[0][:200]} (log: {job / 'render.log'})")
     return Video(out, speech.seconds + TAIL, job, voice_took, time.monotonic() - started,
-                 built.notes + chosen.notes + tuple(f"voice: Whisper still heard this wrong: {t}" for t in speech.misheard))
+                 built.notes + chosen.notes + tuple(f"voice: Whisper still heard this wrong: {t}" for t in speech.misheard)
+                 + tuple(f"{FLAT}{p}" for p in speech.flat))
+
+
+FLAT = "voice: flat: "  # notes from the flatness check (voice.flat_problems); the queue puts them in the QC report
+
+
+def flat_report(notes: Any) -> str:
+    """The flatness check's lines for the QC text ("" when the voice is lively enough)."""
+    found = [n[len(FLAT):] for n in notes if str(n).startswith(FLAT)]
+    return "\n".join(f"⚠️ flat voice: {p}" for p in found)

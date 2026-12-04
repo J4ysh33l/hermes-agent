@@ -24,7 +24,7 @@ import { PROPS } from "./lib/props.js";
 import { BUILDINGS } from "./lib/buildings.js";
 import { WORLDS } from "./lib/world/index.js";
 import { refTime } from "../../tools/timing.js";
-import { heads } from "../../tools/probe.js";
+import { heads, blocking } from "../../tools/probe.js";
 import { cues, mouthAt } from "../../tools/lips.js";
 import { customOf, guarded, anyAnchor, seeded, canvasOf } from "../../tools/custom.js";
 import * as CORE from "./lib/core.js";
@@ -169,7 +169,9 @@ function update(t, i) {
   engine.bloom.threshold = grade.bloom?.[1] ?? 0.92;
   camera.near = dist < 20 ? 0.2 : 0.5; camera.far = 9000; camera.updateProjectionMatrix();
   engine.setSeed(i);
+  CUR = { shot, world };
 }
+let CUR = null; // the shot and world on screen (the probe's blocking checks)
 
 let drawCaption = () => {};
 const shotProps = {};
@@ -186,7 +188,12 @@ window.renderFrame = (i) => {
 window.grabFrame = (i, q = 0.93) => { window.renderFrame(i); return out.toDataURL("image/jpeg", q); };
 // the safe-area probe for the frame just rendered: caption text rows (word centred at 0.72, up to 150 px) and each avatar's head
 window.probe = () => ({ band: DOC.captions === false ? null : [0.65, 0.74],
-  heads: heads(camera, Object.entries(cast).filter(([, a]) => a.kind === "avatar").map(([name, a]) => ({ name, head: a.obj.userData.head, r: 0.65 }))) });
+  heads: heads(camera, Object.entries(cast).filter(([, a]) => a.kind === "avatar").map(([name, a]) => ({ name, head: a.obj.userData.head, r: 0.65 }))),
+  blocking: blocking(camera, scene, Object.entries(cast).filter(([n, a]) => a.kind === "avatar" && CUR?.shot.actors?.[n]).map(([name, a]) => {
+    const w = CUR.world, o = a.obj.position;
+    return { name, head: a.obj.userData.head, r: 0.65, root: a.obj, back: !!CUR.shot.actors[name].back,
+      ground: w.heightAt ? w.heightAt(o.x, o.z) : undefined };
+  })) });
 window.ENGINE = engine; window.SCENE = scene; window.THREE = THREE; // for bench/profiling scripts
 window.STATS = () => ({ ...engine.lastInfo, size: `${W}x${H}` });
 

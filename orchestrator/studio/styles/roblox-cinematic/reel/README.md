@@ -85,6 +85,7 @@ a chip fab), write one for this video. Declare it at the top level and use its n
            "brief": "a container port: quay, stacked shipping containers, gantry cranes, a customs gate with a barrier"}},
 "worlds": {"port": {"type": "containerPort", "sign": "NO CHIPS TO CHINA"}}
 ```
+(The library now has a `port` world: this example only shows a module's shape. Write one when no library set fits.)
 A prop is `"kind": "prop"` (optional `"fallback"`: a library prop or building), placed like any prop (`{"type": name, "x",
 "z", "ry", "s"}`). The module (`custom/<name>.js`) is one function, with no imports and no `document`, `window`,
 `Math.random` or `Date` (reel/custom.py refuses them; the page runs with no network):
@@ -121,6 +122,12 @@ A worked example: `example/custom/containerPort.js` (next to this file in the jo
 | `skyTowers` | rich/poor: a dump with shacks, trash and fence on the ground; apartments, then sky towers rising through a cloud sea; penthouse decks (pool, palms, court, glass lift); floor numbers on the hero tower | `seed`, `towers`, `cloudY` | – | `dump`, `penthouse`, `cloudY` |
 | `plaza` | town square: town hall with balcony, fountain, clock tower, shops with awnings, market stalls, lamps with bunting, trees, flower beds, cottages | `seed`, `shops`, `hallSign` | – | `centre`, `balcony`, `fountain` |
 | `interior` | `room`: `bus` (seats, windows, ceiling lights, "SNAIL DISTANCE" board), `office` (mayor: red/gold, desk, evidence photo, throne, bookshelf, chandelier), `bedroom` (bed, desk, window, poster, pendant lamp) | `room`, `seed` | – | bus: `board`, `seat`, `door`; office: `desk`, `photo`, `chair`; bedroom: `bed`, `desk` |
+| `hearing` | Senate hearing room (`lib/world/news.js`): wood walls, blue tiles, raised dais with five red high-back seats, nameplates and mics, the seal and two flags; a witness table with green baize and a mic; gallery seats. Grade `interior` | `names`, `seal`, `sealLine`, `witness` | – | `chair` (chairman), `senL`, `senR`, `seat0`…`seat4`, `witness` (stand/sit there facing the dais, rot π), `table`, `dais`, `gallery`, `aisle` |
+| `port` | container port: quay, the sea, stacks of shipping containers, two gantry cranes, a customs gate (booth, striped barrier, sign gantry), the landscape beyond. Grade `day`/`dusk` | `sign` (default "CUSTOMS"), `seed` | – | `gate`, `booth`, `barrier`, `road`, `stacks`, `quay`, `crane` |
+| `newsroom` | TV news studio: video wall with BREAKING NEWS and a headline, anchor desk with the logo, two studio cameras with tally lights. Grade `interior` | `banner`, `headline`, `logo` | – | `anchor`, `desk`, `wall`, `floor`, `camera` |
+| `street` | city street at ground level: façades with lit windows, lamps with pools of light, phone booth, news box, a "24H" sign, a parked van. Grade `night` or `dusk` | `sign`, `seed` | – | `pavement`, `lamp`, `van`, `door`, `road`, `far` |
+| `fab` | chip clean room in yellow light: rows of tools with screens and status lights, overhead rail with a moving wafer pod, a wafer on a stand. Grade `interior` | – | – | `aisle`, `wafer`, `tool`, `end`, `door` |
+| `trading` | trading floor: twelve desks with red/green chart screens, a big falling chart, a scrolling ticker. Grade `interior` | `ticker` (`[["NVDA", "-4.2%"], …]`) | – | `desk0`…`desk11`, `desk`, `aisle`, `board`, `front` |
 
 All outdoor worlds share `landscape()` (rolling displaced terrain with patchwork fields, roads, farms with barns,
 villages, a water tower, forests of mixed trees, low-poly snowy mountains, three cloud layers, traffic, birds,

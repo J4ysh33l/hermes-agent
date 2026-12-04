@@ -18,7 +18,7 @@ from pathlib import Path
 
 from orchestrator.brief.store import default_state_dir
 
-from . import audio, brief, chat, cover, drive, profile, queue, reference, research, sound, storyboard, video, voice, writer
+from . import audio, brief, chat, cover, drive, narrator, profile, queue, reference, research, sound, storyboard, video, voice, writer
 
 
 def _video(home: Path, words: list[str]) -> int:
@@ -169,7 +169,17 @@ def _music(home: Path, words: list[str]) -> int:
 
 
 def _clone(home: Path, args: list[str]) -> int:
-    """clone [--hindi] <recording> ["its exact words"]: your OmniVoice voice file, once (voice.clone)."""
+    """clone [--hindi] <recording> ["its exact words"]: your OmniVoice voice file, once (voice.clone).
+    clone --narrator <name> <reference clip>: a narrator's voice file by its voice.yaml recipe (narrators/)."""
+    if args[:1] == ["--narrator"] and len(args) == 3:
+        ctx = chat.Context(home)
+        try:
+            path, words, seconds = voice.clone_narrator(ctx.settings, home, args[1], Path(args[2]))
+        except voice.VoiceError as exc:
+            print(f"⚠️ {exc}", file=sys.stderr)
+            return 1
+        print(f"{path}: {seconds:.1f} s of the narrator, pauses kept, saying: {words}")
+        return 0
     lang = "hi" if args[:1] == ["--hindi"] else "en"
     args = args[1:] if lang == "hi" else args
     named = ""
@@ -192,13 +202,29 @@ def _clone(home: Path, args: list[str]) -> int:
     return 0
 
 
+def _voicecheck(home: Path, args: list[str]) -> int:
+    """flat <voice.wav> [narrator]: the flatness check on one voice file (pitch range, flat seconds)."""
+    if not args:
+        print("usage: python -m orchestrator.studio flat <voice.wav> [narrator]", file=sys.stderr)
+        return 2
+    try:
+        found, problems = voice.measure(chat.Context(home).settings, home, Path(args[0]), args[1] if len(args) > 1 else "")
+    except (voice.VoiceError, narrator.NarratorError) as exc:
+        print(f"⚠️ {exc}", file=sys.stderr)
+        return 1
+    print(f"pitch {found['hz']} Hz, range {found['range']} semitones, {found['flat_share']:.0%} of "
+          f"{found['voiced']} voiced seconds flat, monotone: {found['monotone'] or 'none'}")
+    print("\n".join(f"⚠️ flat: {p}" for p in problems) or "lively enough")
+    return 1 if problems else 0
+
+
 def _reel(home: Path, args: list[str]) -> int:
     """reel …: the three.js reel styles (reel/__init__.py); resolves its own home."""
     from .reel.cli import main as reel_main
     return reel_main(args)
 
 
-COMMANDS = {"clone": _clone, "reel": _reel, "video": _video, "queue": _queue, "cover": _cover, "write": _write, "profile": _profile, "music": _music}
+COMMANDS = {"clone": _clone, "flat": _voicecheck, "reel": _reel, "video": _video, "queue": _queue, "cover": _cover, "write": _write, "profile": _profile, "music": _music}
 
 
 def main(argv: list[str] | None = None) -> int:

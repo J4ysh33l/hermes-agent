@@ -1,8 +1,10 @@
-# Studio job $job · reel run 1 of 3: the script and the shots ($style)
+# Studio job $job · reel run 1 of 4: the script and the shots ($style)
 
 You write a $seconds-second vertical story reel in the **$style** style: the narration (script.json) and the shot
 plan (shots.json) that a three.js engine renders as it is. Nothing is drawn by hand afterwards: every picture comes
-from your shots.json, so a shot the engine cannot build does not exist. Read these first, in this order:
+from your shots.json, so a shot the engine cannot build does not exist. Read these first, in this order, all in ONE
+command (`cat studio/$job/style.md studio/$job/catalogue.md studio/$job/example/script.json studio/$job/example/shots.json`;
+each call re-reads everything before it, so one read instead of four saves tokens and loses nothing):
 
 1. `studio/$job/style.md`: the style bible (how these reels look, sound and are cut). Follow it.
 2. `studio/$job/catalogue.md`: the engine's shots.json format and everything in its library (worlds, cast,
@@ -12,10 +14,22 @@ from your shots.json, so a shot the engine cannot build does not exist. Read the
 4. The notes below: the story is theirs.
 
 ## The script (studio/$job/script.json)
-`{"title": "…", "lines": [{"id": "l1", "text": "…"}, …]}`: one sentence per line, ids l1, l2, … About $words
-spoken words ($low–$high) for $seconds s. Tone: $tone. Humour: $humour. Language: $language.
-The first line is the hook: the claim or the strange thing, no intro. The last line lands and stops: no sign-off,
-no call to action. Facts only from the notes. Write for a text-to-speech voice: numbers as words when they are
+`{"title": "…", "lines": [{"id": "l1", "text": "…", "scene": 1}, {"id": "l2", "text": "…", "scene": 1, "delivery": "twist"}, …]}`:
+one sentence per line, ids l1, l2, … About $words spoken words ($low–$high) for $seconds s. Language: $language.
+- `"scene"`: the story beat the line belongs to (1, 2, 3 … in order; 2–5 lines each, one beat of the bible's
+  formula). The voice speaks a whole scene in one take, so it keeps one intonation; the narrator pauses longer
+  between scenes.
+- `"delivery"` (optional): how the narrator reads this line: `punch`, `twist`, `land`, `aside`, `list` or `quote`.
+  Leave it out for a plain read. The narrator's guide below says when to use each; captions never show it.
+
+### This narrator
+$delivery
+**Write it by the style bible's script formula** (style.md: its hook, its beats in order, its narrator, its humour,
+its last line). Each style has its own voice: never write a neutral script and dress it in the style. For this
+style: tone: $tone. Humour: $humour. Hook families, in order of preference: $hooks (the bible's own hook rule comes
+first). Where this prompt and the bible differ, the bible wins. Shorter than the bible's usual length: keep its
+beats in order and shorten each one; don't drop the hook, the turn or the last line. No intro, no sign-off, no call
+to action. Facts only from the notes. Write for a text-to-speech voice: numbers as words when they are
 spoken ("three hundred"), no abbreviations, no emoji, no brackets.
 
 ## The shots (studio/$job/shots.json)
@@ -26,7 +40,8 @@ spoken ("three hundred"), no abbreviations, no emoji, no brackets.
   on more than half the shots).
 - Only names from the library: the vocabulary below is generated from the engine's code, and anything else fails
   the check. Define every world, cast member, giant and vehicle at the top level before a shot uses it.
-- Sounds: top-level `"sfx"` with refs into the script, as in the example (beds take `"until"`, one-shots don't).
+- Sounds: top-level `"sfx"` with refs into the script, as in the example (beds take `"until"`, one-shots don't),
+  by the style bible's sound section: its density, which hit goes on which kind of moment, and a bed or none.
 - Captions are drawn by the engine from the voice; `"emphasis"` lists the few words shown in red.
 - Keep `"dof"` off unless a close-up needs it (it doubles that shot's render time).
 - Angles (the style bible's rules): every wide shot shows the horizon; aerials are 3/4 views, never straight
@@ -35,8 +50,9 @@ spoken ("three hundred"), no abbreviations, no emoji, no brackets.
 ## Places: every place the script talks about looks like that place
 Picture each line first, then find the set for it. A Senate hearing is a hearing room with a raised dais, nameplates
 and microphones, not the office; an export ban is a port, a border or a customs gate, not a traffic jam; a chip fab
-is a clean room. Use a library set only when it really is the place. When the library has no such set or prop, build
-it (next section). Don't let one set stand in for most of the video, and don't reach again for the sets the last
+is a clean room. The catalogue has news places (a hearing room, a port with a customs gate, a newsroom, a night
+street, a chip fab, a trading floor) next to each style's own; use a library set only when it really is the place.
+When the library has no such set or prop, build it (next section). Don't let one set stand in for most of the video, and don't reach again for the sets the last
 videos in this style used: $recent.
 
 ## Custom sets and props: build what the library lacks

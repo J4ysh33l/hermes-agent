@@ -1,0 +1,52 @@
+# The roblox-cinematic narrator, in numbers (voice.md says the same in words).
+description: young first-person storyteller, quick and matter-of-fact, lands twists with a held breath
+file: voices/roblox-cinematic.pt     # inside $HERMES_HOME/studio: your pick (2026-12-04) of the two clones, the first one's timbre;
+                                     # the pace and pauses come from this profile, not from the clip
+# voices/roblox-narrator.pt: the re-clone (music separated, pauses kept), lighter and closer in pitch; you preferred the
+# first clone's voice. Made by: python -m orchestrator.studio clone --narrator roblox-narrator <source> (writes `clone_to`)
+clone_to: voices/roblox-narrator.pt
+
+source:                              # the reference clip (the user's upload, not a demo render)
+  clip: "The Rich Live Above the Clouds (Part 1)"   # roblox story short, 119.7 s
+  start: 21.5                        # seconds: "But the billionaires? Huh, …"
+  end: 33.4                          # "… And me? Well, this is my house."
+  separate: true                     # the clip has a music bed: the voice is separated from it first (demucs)
+  words: "But the billionaires? Huh, their houses are so high, they literally reach outer space. Some even have swimming pools floating next to the moon. And me? Well, this is my house."
+
+reference:                           # measured on the whole clip (voice separated), 2026-12-04
+  words: 333
+  seconds: 119.2
+  wpm: 168                           # with pauses
+  speaking_wpm: 212                  # pauses not counted
+  pause_share: 0.21                  # of the time is silence
+  comma_pause: 0.31                  # median; p90 0.42
+  sentence_pause: 0.48               # median; p90 0.70, longest 0.90 (before "Apparently,")
+  pitch_hz: 197
+  pitch_range: 19.0                  # semitones, 5th–95th percentile
+  flat_share: 0.01                   # 1 of 97 voiced seconds moves less than a semitone
+
+pace:
+  wpm: 168                           # the writer's word budget
+  speaking_wpm: 212                  # OmniVoice's pace while speaking
+  slack: 0.2
+
+pauses:                              # after a sentence; commas pause inside the voice's own take (~0.3 s)
+  sentence: 0.45
+  question: 0.5
+  scene: 0.65
+  jitter: 0.2
+
+delivery:                            # what each mark in the script does (voice.md: when to use them)
+  punch: {before: 0.45, after: 0.6, speed: 0.94, alone: true}   # "He was pushed."
+  twist: {before: 0.7, after: 0.35, speed: 0.96, alone: true}   # "But everything changed one morning."
+  land:  {before: 0.6, after: 0.0, speed: 0.92, alone: true}    # the last line
+  aside: {before: 0.25, after: 0.3, speed: 1.06}                # "Huh," "Apparently,"
+  list:  {before: 0.0, after: 0.3, speed: 1.05}                 # "golden walls, diamond windows, and a pool…"
+  quote: {before: 0.45, after: 0.55, speed: 0.95, alone: true}  # "New owner identified."
+
+flat:
+  min_range: 8                       # the reference moves 19 semitones; under 8 reads as a flat read
+  max_share: 0.3
+  block: 1.0
+  stretch: 3
+  retries: 1

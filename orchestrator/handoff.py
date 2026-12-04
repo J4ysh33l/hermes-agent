@@ -19,6 +19,9 @@ from __future__ import annotations
 
 import base64
 import json
+import os
+import subprocess
+from pathlib import Path
 
 from orchestrator.brief.creds import Secrets
 from orchestrator.brief.net import Http, HttpError
@@ -168,6 +171,7 @@ class Handoff:
         self.lane = ""  # SONNET: the next send goes to the Sonnet task (when it is set up)
         self.lane_used = ""  # where the last send went: SONNET or "" (the main task)
         self.fire_error = ""  # why the last fire failed ("" when it worked or was not set up)
+        self.clone: Path | None = None  # set once GitHub sent file writes to git (see _git_put)
         self.session = ""  # the Claude session the last fire started
 
     @property
@@ -196,7 +200,45 @@ class Handoff:
         body = {"message": f"handoff: {path}", "content": base64.b64encode(data).decode()}
         if found:
             body["sha"] = found["sha"]
-        self._call("PUT", f"contents/{path}", json_body=body)
+        if self.clone:
+            return self._git_put(path, data)
+        try:
+            self._call("PUT", f"contents/{path}", json_body=body)
+        except HttpError as exc:
+            # a network that allows file changes only by `git push` (a cloud session's proxy): commit through a clone
+            if exc.status != 403 or "git push" not in (exc.detail or "") or not self._find_clone():
+                raise
+            self._git_put(path, data)
+
+    def _find_clone(self) -> Path | None:
+        """A local clone of the handoff repo: $HERMES_HANDOFF_CLONE, ~/<repo name> or /home/user/<repo name>."""
+        name = self.repo.split("/")[-1]
+        for where in (os.environ.get("HERMES_HANDOFF_CLONE"), Path.home() / name, Path("/home/user") / name):
+            if not where or not (Path(where) / ".git").exists():
+                continue
+            url = subprocess.run(["git", "-C", str(where), "remote", "get-url", "origin"], capture_output=True, text=True).stdout
+            if self.repo.lower() in url.lower():
+                self.clone = Path(where)
+                return self.clone
+        return None
+
+    def _git_put(self, path: str, data: bytes) -> None:
+        """Commit one file in the local clone and push it (pulling first; retried once on a race)."""
+        assert self.clone
+        git = lambda *a: subprocess.run(["git", "-C", str(self.clone), *a], capture_output=True, text=True, timeout=120)
+        for attempt in range(3):
+            git("pull", "-q", "--rebase")
+            target = self.clone / path
+            if target.is_file() and target.read_bytes() == data:
+                return
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            git("add", "--", path)
+            git("commit", "-q", "-m", f"handoff: {path}")
+            if git("push", "-q").returncode == 0:
+                return
+            git("reset", "-q", "--hard", "@{u}")
+        raise HandoffError(f"GitHub handoff: could not push {path} from {self.clone}")
 
     def send(self, files: dict[str, str | bytes], title: str, body: str) -> int:
         """Commit each ``path: text``, then open the issue (``body`` is Claude's whole task); returns its number."""
@@ -291,6 +333,16 @@ class Handoff:
         except (HttpError, HandoffError, OSError):
             pass  # tidiness only: the answer is read either way
         return True
+
+    def list(self, path: str) -> list[str]:
+        """The file names in a folder of the repo ([] when there is no such folder)."""
+        try:
+            found = self._call("GET", f"contents/{path}")
+        except HttpError as exc:
+            if exc.status == 404:
+                return []
+            raise HandoffError(f"GitHub handoff: HTTP {exc.status}") from None
+        return sorted(f["name"] for f in found if f.get("type") == "file") if isinstance(found, list) else []
 
     def read(self, path: str) -> str | None:
         """A file Claude committed, or None while it is not there yet."""

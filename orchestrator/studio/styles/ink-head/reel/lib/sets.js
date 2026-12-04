@@ -6,6 +6,7 @@
 // Figures face +z at rot 0; an anchor's rot is the facing an actor placed there takes unless the shot gives one.
 import * as THREE from "three";
 import { toon, std, ink, outlined, OUT, OUT_S, V, rng, canvasTex, paint, look, textTex } from "./core.js";
+import { makeNews } from "./news.js";
 
 const fogTo = (scene, [c, near, far]) => { scene.fog.color.setHex(c); scene.fog.near = near; scene.fog.far = far; scene.background.setHex(c); };
 
@@ -271,7 +272,7 @@ function lights(scene, group, { key = [-5, 9, 4], target = [0, 0, -3], extent = 
   };
 }
 
-export const WORLDS = { mine, office, room: smallRoom };
+export const WORLDS = { mine, office, room: smallRoom, ...makeNews({ room, tiles, bricks, lights, desk, chair, fogTo }) };
 // what a custom set's build(kit, o) gets besides THREE (tools/custom.js; README "Custom sets and props")
 export const SET_KIT = { room, tiles, bricks, keyLight, lights, fogTo, desk, chair };
-export const GRADES = ["daylight", "lamp", "dark", "office", "gloom", "night"];
+export const GRADES = ["daylight", "lamp", "dark", "office", "gloom", "night", "fab"];

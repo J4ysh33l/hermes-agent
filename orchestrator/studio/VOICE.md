@@ -4,6 +4,46 @@ Everything the studio knows about the voice, in one place. The sources are named
 same values. The writer's prompt gets these rules for every script; the voice and the checks enforce the
 numbers.
 
+## Narrators: one profile per voice (2026-12-04)
+
+How a voice must sound lives in its own folder, `narrators/<name>/`, apart from the page profiles that use it:
+
+| narrator | page profile | voice file | cloned from |
+|---|---|---|---|
+| `me` | default | `voices/me.pt` | your recording (2026-11-25); its audio is not in the repo |
+| `roblox-narrator` | roblox-cinematic | `voices/roblox-cinematic.pt` (your pick) | the first clone of "The Rich Live Above the Clouds (Part 1)". The re-clone (21.5–33.4 s, music separated, pauses kept) is `voices/roblox-narrator.pt`: you preferred the first one's voice with the new pace and pauses |
+| `ink-narrator` | ink-head | `voices/roblox-cinematic.pt` for now | no ink-head clip yet (v2 "Perfect Railroads" is only a transcript); never the canary demo |
+
+- `voice.md`: the voice in words (who is speaking, pace, pauses, pitch, each delivery mark, examples from the
+  reference with measured pauses, what to avoid). Its "For the writer" section goes into the script prompt.
+- `voice.yaml`: the same in numbers: the voice file and the clip recipe, the pace, the pauses after a sentence,
+  a question and a scene, what each delivery mark does, and the flatness limits.
+- A page picks one with `voice: narrator: <name>`. Re-clone: `python -m orchestrator.studio clone --narrator
+  <name> <clip>` (the stretch, words and music separation come from `voice.yaml`; the clip's pauses are kept,
+  up to 1 s, so the clone learns how the narrator pauses).
+
+Why (the 2026-12-04 demos): every pause came out 0.13–0.22 s and the default voice's pitch moved 3 semitones,
+with 62 % of its seconds flat. The causes: the clone's reference clip had every pause cut to 0.2 s, each line's
+silence was trimmed and one fixed gap put back, 45-word chunks were cut by word count and held to a fixed pace
+(±12 %), and the script had nothing but `[beat]` to steer the delivery. The roblox reference narrator moves 19
+semitones, pauses ~0.31 s at a comma, ~0.48 s after a sentence and up to 0.9 s before a twist, and speaks 212
+words a minute while speaking (168 with pauses); the reels were held to 170.
+
+What the voice does now:
+- **One take per scene.** A scene (a storyboard scene; a reel's `"scene"` number) is spoken in one call, so it
+  keeps one intonation. A line with an `alone` mark (punch, twist, land, quote) is its own take, so it lands. A
+  scene of a few words joins the one before; one over ~90 words is split at a sentence.
+- **The narrator's pauses**: after a sentence, a question and a scene, each varied ±20 %, never two alike; a
+  mark's "before" and "after" are the least gap around it. Commas pause inside the voice's own take.
+- **The narrator's pace**: `speaking_wpm` within `slack` (±20 %), so lines may breathe.
+- **Delivery marks** (`direction.py`): `[punch] [twist] [land] [aside] [list] [quote]`, at the start of a
+  sentence; the narrator's `voice.yaml` says what each does.
+- **Flatness check** (word-alarm's `Pitch.kt`, the same rule): pitch every 0.1 s; a second whose pitch spread is
+  under 1 semitone is flat; 3 flat seconds in a row are a monotone stretch. A take over the narrator's
+  `max_share` flat seconds is spoken again (new seed) and the liveliest kept; the finished voice's range, flat
+  share and monotone stretches go into the QC report as warnings. `python -m orchestrator.studio flat <wav>
+  [narrator]` checks any file.
+
 ## Pace
 
 | | Value | Where it lives |

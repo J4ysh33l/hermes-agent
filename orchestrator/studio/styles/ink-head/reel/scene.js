@@ -23,7 +23,7 @@ import { WORLDS } from "./lib/sets.js";
 import { PROPS } from "./lib/props.js";
 import { cameraPose, MOVES } from "./lib/camera.js";
 import { gas as makeGas, speedLines } from "./lib/fx.js";
-import { heads } from "../../tools/probe.js";
+import { heads, blocking } from "../../tools/probe.js";
 import { cues, mouthAt } from "../../tools/lips.js";
 import { customOf, guarded, anyAnchor, seeded, canvasOf } from "../../tools/custom.js";
 import * as CORE from "./lib/core.js";
@@ -210,6 +210,7 @@ function poseActor(s, name, t) {
 
 function applyState(t, si, whipYaw = 0) {
   const s = SHOTS[si], lt = t - s.start, u = (t - s.start) / (s.end - s.start), w = worldOf(s);
+  CUR = s;
   for (const x of Object.values(worlds)) x.group.visible = x === w;
   const grade = s.grade ?? DOC.grade ?? w.grade;
   if (!w.grades[grade]) throw new Error(`shot "${s.name}": the ${grade} grade is not available in this world (have: ${Object.keys(w.grades).join(", ")})`);
@@ -278,6 +279,8 @@ function vignette() {
 const EMPH = new Set((DOC.emphasis || []).map((w) => String(w).toLowerCase()));
 const norm = (w) => w.toLowerCase().replace(/[^a-z0-9']/g, "");
 const chunk = (words) => pages(words, DOC.captions?.words ?? 3).map((p) => ({ words: p.map((w) => w.w), t: p[0].t }));
+// a card wider than the safe width (90 % of the frame) is drawn smaller to fit: no word ever runs off the screen
+const captionFit = (width) => Math.min(1, (W * 0.9) / width);
 function drawCaption(t) {
   if (DOC.captions === false) return;
   const now = t - VO_OFFSET; let c = null;
@@ -285,11 +288,14 @@ function drawCaption(t) {
   if (!c) return;
   ctx.save(); ctx.font = '800 92px "Montserrat"'; ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round";
   const gap = ctx.measureText(" ").width, widths = c.words.map((w) => ctx.measureText(w).width);
-  let x = W / 2 - (widths.reduce((a, b) => a + b, 0) + gap * (c.words.length - 1)) / 2;
+  const line = widths.reduce((a, b) => a + b, 0) + gap * (c.words.length - 1);
+  const fit = captionFit(line + 15);  // the stroke reaches past the letters on both sides
+  ctx.translate(W / 2, H * 0.7); ctx.scale(fit, fit);
+  let x = -line / 2;
   c.words.forEach((word, k) => {
     ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 5;
-    ctx.lineWidth = 15; ctx.strokeStyle = "#000"; ctx.strokeText(word, x, H * 0.7);
-    ctx.shadowColor = "transparent"; ctx.fillStyle = EMPH.has(norm(word)) ? "#ff4d3d" : "#fff"; ctx.fillText(word, x, H * 0.7);
+    ctx.lineWidth = 15; ctx.strokeStyle = "#000"; ctx.strokeText(word, x, 0);
+    ctx.shadowColor = "transparent"; ctx.fillStyle = EMPH.has(norm(word)) ? "#ff4d3d" : "#fff"; ctx.fillText(word, x, 0);
     x += widths[k] + gap;
   });
   ctx.restore();
@@ -310,8 +316,12 @@ window.renderFrame = (i) => {
 };
 window.grabFrame = (i, q = 0.93) => { window.renderFrame(i); return out.toDataURL("image/jpeg", q); };
 // the safe-area probe for the frame just rendered: caption text rows (baseline 0.70, 92 px) and each head on screen
+// and the blocking checks (hidden heads, backs to the camera) for the actors of the shot on screen
+let CUR = null;
 window.probe = () => ({ band: DOC.captions === false ? null : [0.65, 0.72],
-  heads: heads(camera, Object.entries(cast).map(([name, { f }]) => ({ name, head: f.userData.head, r: 0.36 }))) });
+  heads: heads(camera, Object.entries(cast).map(([name, { f }]) => ({ name, head: f.userData.head, r: 0.36 }))),
+  blocking: blocking(camera, scene, Object.entries(cast).filter(([n]) => CUR?.actors?.[n]).map(([name, { f }]) =>
+    ({ name, head: f.userData.head, r: 0.36, root: f, back: !!CUR.actors[name].back }))) });
 const shotAt = (t) => { let k = 0; for (let i = 0; i < SHOTS.length; i++) if (t >= SHOTS[i].start) k = i; return k; };
 
 // resolve every time, point and prop once the words are known
