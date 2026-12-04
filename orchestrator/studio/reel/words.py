@@ -1,6 +1,7 @@
-"""Word times for captions, cuts and sounds: audio/vo.wav + script.json → audio/words.json.
+"""Word times for captions, cuts and sounds (and each word's mouth shapes, lips.py): audio/vo.wav + script.json →
+audio/words.json.
 
-Each entry is {w, t, e, line, i}: the script's own word (spelling and punctuation kept), its start and end in the
+Each entry is {w, t, e, line, i, m}: the script's own word (spelling and punctuation kept), its start and end in the
 voice (seconds), the script line it belongs to and its index in that line. Shots and sounds point at {line, word},
 never at a global word number, so editing one line moves only what is said, not every reference after it.
 
@@ -16,6 +17,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import lips
 from .paths import ReelError
 from .script import norm as _norm, script_lines, tokens  # tokens: re-exported
 
@@ -84,5 +86,6 @@ def make(home: Path, reel: Path) -> list[dict]:
         words = spread(lines, spans, _seconds(audio / "vo.wav"))
         print(f"⚠️ alignment did not work ({why}): word times spread over "
               + ("each line's span" if spans and len(spans) == len(lines) else "the recording") + " by length", file=sys.stderr)
+    lips.add(words)  # each word's mouth shapes, for actors that talk
     (audio / "words.json").write_text(json.dumps(words), encoding="utf-8")
     return words

@@ -6,13 +6,15 @@
 // elbows/knees bend, hands are separate end caps; nothing held in a hand may cross the torso.
 import * as THREE from "three";
 import { toon, HEAD_GRAD, ink, outlined, OUT_S, V, clamp01, ease } from "./core.js";
+import { drawMouth } from "../../../tools/lips.js";
 
 // ---------- faces (equirect canvas on the head sphere; front of head = u 0.25) ----------
 const FW = 2048, FH = 1024, K = FW / (2 * Math.PI), FCX = FW / 4, FCY = FH / 2;
 const P = (ax, ay) => [FCX + ax * K, FCY - ay * K];
 const E = 0.25, EY = 0.03;
-function drawFace(g, kind, skin) {
-  g.fillStyle = kind === "angry" ? "#d9b8ec" : skin; g.fillRect(0, 0, FW, FH); // anger-purple face (§2)
+function drawFace(g, kind, skin, mouth = null) {
+  const bg = kind === "angry" ? "#d9b8ec" : skin;
+  g.fillStyle = bg; g.fillRect(0, 0, FW, FH); // anger-purple face (§2)
   g.fillStyle = g.strokeStyle = "#141210"; g.lineCap = g.lineJoin = "round"; g.lineWidth = 0.05 * K;
   const line = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo : g.moveTo).call(g, ...P(x, y))); g.stroke(); };
   const dot = (x, y, rx, ry) => { g.beginPath(); g.ellipse(...P(x, y), rx * K, ry * K, 0, 0, 7); g.fill(); };
@@ -51,6 +53,12 @@ function drawFace(g, kind, skin) {
     case "sleepy": line([[-E - 0.07, EY], [-E + 0.07, EY]]); line([[E - 0.07, EY], [E + 0.07, EY]]); arc(-0.12, 0.1, 0.25 * Math.PI, 0.75 * Math.PI); break;
     case "side": dot(-E + 0.07, EY, 0.045, 0.06); dot(E + 0.07, EY, 0.045, 0.06); brows(0.12, 0.14); line([[-0.1, -0.18], [0.14, -0.2]]); break;
     default: throw new Error(`no face "${kind}" (have: ${FACES.join(", ")})`);
+  }
+  // talking: the expression's eyes and brows stay, its mouth is painted over with the spoken shape (tools/lips.js)
+  if (mouth && mouth !== "X") {
+    const [x0, y0] = P(-0.34, -0.03), [x1, y1] = P(0.34, -0.42);
+    g.fillStyle = bg; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+    drawMouth(g, mouth, (x, y) => P(x * 0.24, -0.2 + y * 0.24), 0.24 * K);
   }
 }
 export const FACES = ["neutral", "smile", "smug", "grin", "shock", "worried", "sad", "angry", "sleepy", "side"];
@@ -184,9 +192,10 @@ export function figure(spec = {}) {
   setFace(root, o.face ?? "smile");
   return root;
 }
-export function setFace(f, kind) {
-  const u = f.userData; if (u.face === kind) return;
-  drawFace(u.g, kind, u.skin); u.tex.needsUpdate = true; u.face = kind;
+// mouth: a spoken shape (tools/lips.js) drawn over the expression's mouth while the actor talks; null or "X" = its own
+export function setFace(f, kind, mouth = null) {
+  const u = f.userData, key = mouth && mouth !== "X" ? kind + ":" + mouth : kind; if (u.face === key) return;
+  drawFace(u.g, kind, u.skin, mouth); u.tex.needsUpdate = true; u.face = key;
 }
 
 // arm = [swing x (neg = forward), spread z (outward), elbow (neg = forearm forward)]

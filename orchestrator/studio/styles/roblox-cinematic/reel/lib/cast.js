@@ -1,5 +1,6 @@
 // Cast: blocky plastic avatars with 2D decal faces (STYLE_PROMPT 3.1), presets, poses, a dog, and instanced crowds.
 import { THREE, RoundedBoxGeometry, mergeGeometries, makeRng, tex, mat, solid, M, ease } from "./core.js";
+import { drawMouth } from "../../../tools/lips.js";
 
 // ---------- faces (transparent decals, so one texture works on any skin) ----------
 const INK = "#111";
@@ -30,10 +31,13 @@ export const FACES = {
   suspicious: (g) => { g.fillStyle = INK; for (const x of [186, 326]) { g.beginPath(); g.ellipse(x + 8, 216, 22, 14, 0, 0, 7); g.fill(); } brows(g, [[146, 168], [226, 178]], [[290, 150], [366, 138]]); g.beginPath(); g.moveTo(216, 336); g.lineTo(300, 330); g.stroke(); },
 };
 export const FACE_NAMES = Object.keys(FACES);
-export function faceTex(name, { freckles = false, old = false, blush = false } = {}) {
-  return tex(`face:${name}:${freckles}:${old}:${blush}`, 512, 512, (g) => {
+export function faceTex(name, { freckles = false, old = false, blush = false } = {}, mouth = null) {
+  const talk = mouth && mouth !== "X" ? mouth : "";
+  return tex(`face:${name}:${freckles}:${old}:${blush}:${talk}`, 512, 512, (g) => {
     g.clearRect(0, 0, 512, 512); g.strokeStyle = INK; g.lineWidth = 14; g.lineCap = "round"; g.lineJoin = "round";
     (FACES[name] || FACES.neutral)(g);
+    // talking: the expression's mouth is cleared (a transparent decal) and the spoken shape drawn (tools/lips.js)
+    if (talk) { g.clearRect(130, 280, 252, 150); drawMouth(g, talk, (x, y) => [256 + x * 100, 352 - y * 100], 100, { ink: INK, tongue: "#c8262e", line: 0.14 }); g.strokeStyle = INK; g.lineWidth = 14; }
     if (freckles) { g.fillStyle = "rgba(170,90,50,.6)"; for (const [x, y] of [[150, 280], [175, 300], [130, 300], [362, 280], [337, 300], [382, 300]]) { g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); } }
     if (blush) { g.fillStyle = "rgba(255,110,120,.35)"; for (const x of [140, 372]) { g.beginPath(); g.ellipse(x, 290, 34, 18, 0, 0, 7); g.fill(); } }
     if (old) {
@@ -186,7 +190,10 @@ export function avatar(opts = {}) {
   root.userData = { armL, armR, legL, legR, head, neck, hips, faceMat, face: o.face ?? "neutral", faceOpts: o, phone };
   return root;
 }
-export function setFace(av, name) { const u = av.userData; if (u.face === name) return; u.face = name; u.faceMat.map = faceTex(name, u.faceOpts); u.faceMat.needsUpdate = true; }
+export function setFace(av, name, mouth = null) {
+  const u = av.userData, key = mouth && mouth !== "X" ? name + ":" + mouth : name; if (u.face === key) return;
+  u.face = key; u.faceMat.map = faceTex(name, u.faceOpts, mouth); u.faceMat.needsUpdate = true;
+}
 
 // ---------- poses (pure functions of t) ----------
 export function pose(av, name = "idle", t = 0, k = {}) {

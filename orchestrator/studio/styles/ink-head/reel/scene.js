@@ -24,6 +24,7 @@ import { PROPS } from "./lib/props.js";
 import { cameraPose, MOVES } from "./lib/camera.js";
 import { gas as makeGas, speedLines } from "./lib/fx.js";
 import { heads } from "../../tools/probe.js";
+import { cues, mouthAt } from "../../tools/lips.js";
 
 const DOC = window.__SHOTS || { shots: [] };
 const W = 1080, H = 1920, FPS = 30, VO_OFFSET = DOC.voOffset ?? 0.3, SC = window.__SCALE || 1, RW = Math.round(W * SC), RH = Math.round(H * SC);
@@ -119,7 +120,7 @@ const gasFx = makeGas(scene);
 
 // ---------- shots ----------
 const SHOTS = (DOC.shots || []).map((s, n) => ({ ...s, n, name: s.name || `shot ${n}` }));
-let WORDS = [], CHUNKS = [];
+let WORDS = [], CHUNKS = [], LIPS = [];
 const at = (ref, what) => { try { return refTime(WORDS, ref, VO_OFFSET); } catch (e) { throw new Error(`${what}: ${e.message}`); } };
 // a time inside a shot: a script ref, or a number = a fraction of the shot (0..1)
 const timeIn = (s, v, what) => (v == null ? null : typeof v === "number" ? s.start + v * (s.end - s.start) : at(v, what));
@@ -172,7 +173,7 @@ function poseActor(s, name, t) {
   POSES[pose](f, { t, lt: t - st.since, moving: !!mv });
   if (st.head != null) u.head.rotation.x = typeof st.head === "number" ? st.head : HEADS[st.head] ?? 0;
   if (st.turn != null) u.head.rotation.y = st.turn;
-  setFace(f, st.face ?? spec.face ?? "smile");
+  setFace(f, st.face ?? spec.face ?? "smile", st.talk ? mouthAt(LIPS, t - VO_OFFSET) : null); // "talk": lip sync to the voice
   f.updateMatrixWorld(true);
   return { st, pose };
 }
@@ -333,6 +334,7 @@ function prepare() {
 
 window.ready = (async () => {
   WORDS = window.__WORDS || await (await fetch("./audio/words.json")).json();
+  LIPS = cues(WORDS);
   if (!SHOTS.length) throw new Error("shots.json has no shots");
   const last = WORDS.at(-1);
   DURATION = DOC.duration ?? (last ? last.t + VO_OFFSET + 1.1 + (DOC.tail ?? 0) : 5); // as reel/check.py

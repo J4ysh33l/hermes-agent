@@ -112,7 +112,8 @@ Any giant may set `"world"` (name or list): it is then only shown in those world
 - **Faces:** `neutral`, `smile`, `grin`, `smug`, `worried`, `shocked`, `sad`, `eyes_closed`, `angry`, `suspicious`.
 - **Per-shot actor:** `pos`, `rot`, `pose` (`walk`, `run`, `wave`, `point`, `flail`, `armsUp`, `shrug`, `crouch`, `sit`,
   `phone`, `handsHips`, `slam`, `hide`), `walk` (speed), `rate`, `head` / `headTo` (`down`, `level`, `upish`, `up` or
-  radians), `headAt`, `headDur`, `turn`, `face`, `faceTo`, `faceAt`.
+  radians), `headAt`, `headDur`, `turn`, `face`, `faceTo`, `faceAt`, `talk` (`true`: the mouth follows the voice, shape by
+  shape, for a character who says the line; leave it off while a narrator speaks).
 - **Dog:** `{"type": "dog", "fur", "ear", "hatOn"}` (tiny top hat); per shot `pos`, `rot`, `walk`.
 - **Crowd:** `{"type": "crowd", "seed", "count", "place": "ring", "center", "r": [r0,r1], "box": [x0,x1,z0,z1], "list",
   "face", "look", "heads", "jitter", "scale"}` — one instanced mesh per body part; per shot `heads`, `arms`
