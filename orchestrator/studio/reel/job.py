@@ -174,6 +174,7 @@ def shots_prompt(look: Any, notes: str, seconds: float, job: str, home: Path | N
     secs = brief.seconds_of(look, seconds)
     target = brief.target_words(look, secs)
     return brief._fill("reel-shots", job=job, style=look.name, seconds=round(secs), words=target,
+                       delivery=brief.delivery_guide(look) or "No narrator profile: leave \"delivery\" out.",
                        low=round(target * 0.85), high=round(target * 1.1), tone=w["tone"], humour=w["humour"] or "none",
                        language=brief.LANGUAGES[w["language"]], vocab=vocab_text(look.name), notes=notes.strip(),
                        hooks=", ".join(w.get("hooks") or []) or "the bible's", saved=saved_text(home, look.name, job),
@@ -329,6 +330,9 @@ def _voice(ctx: Any, job: Any, local: Local) -> None:
     with steps.timed(job.folder, "reel words", "forced alignment → audio/words.json"):
         found = local.words(ctx.home, d)
     job.data["voice_seconds"] = round(float(getattr(sp, "seconds", 0) or 0), 2)
+    job.data["voice_flat"] = list(getattr(sp, "flat", ()) or ())  # the flatness check (voice.flat_problems)
+    if job.data["voice_flat"]:
+        job.log("voice: flat: " + "; ".join(job.data["voice_flat"]))
     job.data["words"] = len(found)
 
 
@@ -605,7 +609,7 @@ def render(ctx: Any, job: Any, look: Any, local: Local, qc_run: Callable[..., An
     job.log(f"reel: {seconds:.1f} s, {len(shots)} shots, critique {job.data.get('critique', '-')}")
     if unsafe:
         job.log("safe area: " + "; ".join(f"shot {f['shot']}: {f['problem']}" for f in unsafe[:5]))
-    qc = report.summary() + ("\nsafe area: " + ("ok" if not unsafe else f"{len(unsafe)} problem(s)\n" + safe.text(unsafe)))
+    qc = report.summary() + "".join(f"\n⚠️ flat voice: {p}" for p in job.data.get("voice_flat") or ()) + ("\nsafe area: " + ("ok" if not unsafe else f"{len(unsafe)} problem(s)\n" + safe.text(unsafe)))
     if fell_back:
         job.log("custom: fell back: " + "; ".join(f"{f.get('name')}: {f.get('error')}" for f in fell_back[:5]))
         qc += "\ncustom sets/props that fell back to the library:\n" + custom.text(fell_back)

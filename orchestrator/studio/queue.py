@@ -490,7 +490,8 @@ def _render(ctx: Any, job: Job, tools: Tools) -> None:
     job.log(f"cover: scene {pick['scene']}, \"{pick['words']}\" · {time.monotonic() - started:.0f} s")
     with steps.timed(job.folder, "quality check"):
         report = tools.qc(made.path, made.seconds, longest_pause(board))
-    out.update(qc=report.summary(), passed=report.passed)
+    flat = video.flat_report(made.notes)  # a warning, like dead air: the video still goes out
+    out.update(qc=report.summary() + (f"\n{flat}" if flat else ""), passed=report.passed)
     job.data["outputs"] = out
     job.log(report.summary().replace("\n", " · "), "rendered")
 

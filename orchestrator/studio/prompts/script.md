@@ -55,6 +55,13 @@ punctuation and marks:
   [beat] = a 0.4 s pause ("And the winner is [beat] India.")
   [pause 0.8] = an exact pause (at most 3 s)
   [slow] / [fast] = the rest of the sentence slower or faster
+- Delivery marks tell the voice what a sentence does; the narrator's profile decides how it sounds (the pause
+  before and after, the pace, and whether it is spoken alone so it lands). Put the mark at the very start of
+  its sentence, one per sentence, never in the hook: [punch] [twist] [land] [aside] [list] [quote]. A sentence
+  without a mark is read plainly, so mark only where the delivery changes.
+
+### This narrator
+$delivery
 - Figures from the notes as digits ("330 metres"); small counts in words ("three reasons").
 
 ## The notes (the only source of facts)

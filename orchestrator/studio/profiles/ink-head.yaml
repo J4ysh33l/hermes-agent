@@ -34,7 +34,7 @@ captions:
 
 voice:
   engine: omnivoice
-  omni_voice: voices/roblox-cinematic.pt   # inside $HERMES_HOME/studio
+  narrator: ink-narrator   # narrators/ink-narrator: voice file, pace, pauses, delivery marks, flatness limits
   speed: 1.0
   pause: 0.15
 

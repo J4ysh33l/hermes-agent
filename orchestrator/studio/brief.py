@@ -20,13 +20,13 @@ from pathlib import Path
 from string import Template
 from typing import Any
 
-from . import custom, rules, storyboard, video
+from . import custom, narrator, rules, storyboard, video
 from .profile import Profile
 
 PROMPTS = Path(__file__).with_name("prompts")
 PLAYBOOK = Path(__file__).with_name("PLAYBOOK.md")
-WPM = 170  # words a minute at voice speed 1.0 with directions and pauses, measured on a real 55 s short
-# (152 words); scales with the profile's speed (1.15 by default → ~196)
+WPM = 170  # words a minute at voice speed 1.0 with directions and pauses, for a page without a narrator (a
+# narrator's own wpm is used otherwise: narrators/<name>/voice.yaml); scales with the profile's speed
 FORMATS = {"explainer": "A", "news": "B", "how-it-works": "C", "business-case": "D", "hindi-explainer": "E"}
 LANGUAGES = {"en": "English", "hi": "Hindi, written in Devanagari",
              "hinglish": "Hinglish: Hindi typed in Latin script, mixed with English, as people text"}
@@ -79,8 +79,25 @@ def _ending(stage: str, job: str, handoff: bool) -> str:
 # ---------------------------------------------------------------- the page
 
 
+def wpm(look: Profile) -> int:
+    """Words a minute this page's voice says, pauses included: its narrator's pace, else WPM; × its speed."""
+    who = str(look.section("voice").get("narrator") or "")
+    base = narrator.load(who).wpm if who in narrator.names() else WPM
+    return round(base * float(look.section("voice")["speed"]))
+
+
+def delivery_guide(look: Profile) -> str:
+    """The narrator's "For the writer" section (narrators/<name>/voice.md): how to write for this voice and
+    where its delivery marks go. "" when the page has no narrator."""
+    who = str(look.section("voice").get("narrator") or "")
+    if who not in narrator.names():
+        return ""
+    found = narrator.load(who)
+    return f"The narrator is `{found.name}` ({found.description}).\n\n{found.writer_guide()}"
+
+
 def target_words(look: Profile, seconds: float) -> int:
-    return round(seconds / 60 * WPM * float(look.section("voice")["speed"]))
+    return round(seconds / 60 * wpm(look))
 
 
 def seconds_of(look: Profile, seconds: float) -> float:
@@ -147,9 +164,9 @@ def script(look: Profile, notes: str, seconds: float, job: str, handoff: bool) -
 def _script(look: Profile, notes: str, seconds: float, job: str) -> str:
     w, p = look.section("writing"), params(look, notes, seconds)
     examples = "".join(f"\nA script this page liked:\n<example>\n{e}\n</example>\n" for e in w["examples"])
-    wpm = round(WPM * float(look.section("voice")["speed"]))
     return _fill("script", job=job, format=w["format"], language=LANGUAGES[w["language"]],
-                 seconds=round(seconds_of(look, seconds)), words=p.words, low=p.low, high=p.high, wpm=wpm,
+                 seconds=round(seconds_of(look, seconds)), words=p.words, low=p.low, high=p.high, wpm=wpm(look),
+                 delivery=delivery_guide(look),
                  tone=w["tone"] or "plain", humour=w["humour"] or "none",
                  avoid=", ".join(f'"{a}"' for a in dict.fromkeys((*w["avoid"], *rules.ALWAYS_AVOID))),
                  examples=examples, beats=_section(rf"^### {FORMATS[w['format']]}\. .*?(?=^### |^---)"),

@@ -49,6 +49,8 @@ if [ "${1:-}" = "--omnivoice" ] || [ "${OMNIVOICE:-0}" = 1 ]; then
     # dependency would pull triton (GPU only); it runs on the faster-whisper model above.
     "$VENV/bin/python" -m pip install --quiet --no-deps "stable-ts==2.19.1" "openai-whisper==20250625"
     "$VENV/bin/python" -m pip install --quiet "tiktoken==0.14.0" "more-itertools==11.2.1" "numba==0.68.1" "tqdm==4.70.1"
+    # demucs: takes a reference clip's music bed out before a narrator is cloned (clone --narrator; narrators/)
+    "$VENV/bin/python" -m pip install --quiet "demucs==4.1.0"
     if [ ! -f "$MODELS/omnivoice-bf16/model.safetensors" ]; then  # the half-size copy: ~1.9 GB peak instead of 2.9
         echo "{\"engine\": \"convert\", \"out\": \"$MODELS/omnivoice-bf16\"}" | \
             "$VENV/bin/python" -I "$(dirname "$0")/voice_worker.py"

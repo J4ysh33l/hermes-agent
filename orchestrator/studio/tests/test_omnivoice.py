@@ -11,7 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from orchestrator.studio import settings, voice
+from orchestrator.studio import narrator, settings, voice
 
 spec = importlib.util.spec_from_file_location("voice_worker", ROOT / "orchestrator/studio/voice_worker.py")
 worker = importlib.util.module_from_spec(spec)
@@ -54,6 +54,33 @@ class OmniVoice(unittest.TestCase):
                  line("Slow now.", speed=0.9), line("word " * 44), line("Last one.")]
         self.assertEqual(worker._paragraphs(lines), [[0, 1], [2], [3], [4], [5, 6]])  # "Last one." is too short alone
         self.assertEqual(worker._paragraphs(lines[:2] + lines[3:4]), [[0, 1, 2]])
+
+    def test_a_scene_is_one_take_and_a_marked_line_is_its_own(self):
+        line = lambda text, scene, alone=False: {"text": text, "lang": "en-us", "speed": 1.0, "scene": scene, "alone": alone}
+        lines = [line("In this town, the richer you are, the higher you live.", 0), line("You see, the poor live down here.", 0),
+                 line("Then, you have the rich families on top.", 1), line("Their houses reach the clouds.", 1),
+                 line("He was pushed.", 1, alone=True), line("And me?", 2), line("Well, this is my house next door.", 3)]
+        # scenes 0 and 1 are one take each, the punchline alone; "And me?" (2 words) is too short alone: joins the
+        # scene before it, which is the punchline, so it may not: it is its own take, and scene 3 is not short
+        self.assertEqual(worker._paragraphs(lines), [[0, 1], [2, 3], [4], [5], [6]])
+        long = [line("word " * 50, 0), line("word " * 50, 0)]
+        self.assertEqual(worker._paragraphs(long), [[0], [1]])  # over ~90 words: split at a line
+
+    @unittest.skipUnless(importlib.util.find_spec("numpy"), "numpy not installed")
+    def test_flatness_follows_word_alarm_monotone_rule(self):
+        import numpy as np
+        rate = worker.RATE
+        t = np.arange(int(4 * rate)) / rate
+        steady = 0.5 * np.sin(2 * np.pi * 130 * t).astype("float32")  # 4 s on one note
+        flat = worker.prosody(steady, {"block": 1.0, "stretch": 3})
+        self.assertEqual((flat["hz"], flat["flat_share"], flat["monotone"]), (130, 1.0, [[0, 4]]))
+        glide = 0.5 * np.sin(2 * np.pi * np.cumsum(120 * 2 ** (np.sin(2 * np.pi * 0.7 * t) * 0.7)) / rate).astype("float32")
+        lively = worker.prosody(glide, {"block": 1.0, "stretch": 3})  # ±8 semitones, moving every second
+        self.assertGreater(lively["range"], 10)
+        self.assertEqual((lively["flat_share"], lively["monotone"]), (0.0, []))
+        self.assertEqual(voice.flat_problems(flat, narrator.Flat())[:2], [
+            "pitch moves only 0.0 semitones (at least 6)", "100% of voiced seconds are flat (at most 35%)"])
+        self.assertEqual(voice.flat_problems(lively, narrator.Flat()), [])
 
     @unittest.skipUnless(importlib.util.find_spec("numpy"), "numpy not installed")
     def test_a_paragraph_is_cut_back_into_its_lines_in_the_silence_between_them(self):

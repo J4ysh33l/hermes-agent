@@ -1,0 +1,39 @@
+# Your own voice for the default (2D Remotion) videos, in numbers (voice.md says the same in words).
+description: your voice, Fireship-style explainer delivery, fast and dry with landed jokes
+file: voices/me.pt                   # inside $HERMES_HOME/studio; the approved clone (handoff repo voices/me.pt)
+
+source:                              # the recording me.pt was cloned from (2026-11-25); its audio is not in the repo
+  clip: ""                           # to re-clone: python -m orchestrator.studio clone --narrator me <your recording>
+  start: 0
+  end: 0
+  separate: false                    # a plain voice recording has no music to take out
+  words: "Okay, so here's the thing no one tells you about that. Giving mocks is just one aspect of it, but practicing, reiterating, going over and over the same questions ten times. That is what matters."
+
+reference:                           # your picks (PLAYBOOK § 8, VOICE.md), not a measured clip
+  wpm: 196                           # 217 (Fireship's) felt too fast; 167 too slow
+
+pace:
+  wpm: 185                           # the writer's budget, pauses included
+  speaking_wpm: 210
+  slack: 0.2
+
+pauses:
+  sentence: 0.28
+  question: 0.35
+  scene: 0.45
+  jitter: 0.2
+
+delivery:
+  punch: {before: 0.35, after: 0.45, speed: 0.95, alone: true}  # the dry joke's last words
+  twist: {before: 0.4, after: 0.2, speed: 1.0, alone: true}     # "But here's the catch."
+  land:  {before: 0.45, after: 0.0, speed: 0.94, alone: true}   # the last line
+  aside: {before: 0.1, after: 0.2, speed: 1.08}                 # "Awkward."
+  list:  {before: 0.0, after: 0.2, speed: 1.06}
+  quote: {before: 0.3, after: 0.35, speed: 0.97, alone: true}
+
+flat:
+  min_range: 6                       # a lower male voice moves less than the young narrators
+  max_share: 0.35                    # the 2026-12-04 demo measured 62 % flat seconds and a 3.2-semitone range
+  block: 1.0
+  stretch: 3
+  retries: 1

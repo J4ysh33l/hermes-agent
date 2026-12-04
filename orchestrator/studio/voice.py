@@ -23,7 +23,7 @@ from pathlib import Path
 from orchestrator import llm
 from orchestrator.brief.net import Http, HttpError
 
-from . import direction
+from . import direction, narrator as narrators
 from .settings import Settings
 from .text import sentences, years_aloud
 
@@ -56,6 +56,9 @@ class Line:
     speed: float = 1.0  # × the page's speed ([slow] / [fast])
     pause: float = 0.0  # extra silence after it ([beat], [pause 0.8])
     last: bool = True  # the sentence's last part: the usual pause between sentences follows
+    scene: int = 0  # which scene (a line of the text): a scene is spoken in one go, so it keeps one intonation
+    alone: bool = False  # a delivery mark asked for this sentence to be spoken on its own (a punchline)
+    gap: float = -1.0  # the whole silence after this part, worked out by plan(); -1 = settings.pause rule
 
 
 @dataclass(frozen=True)
@@ -66,6 +69,8 @@ class Speech:
     rewritten: int  # Hinglish sentences put into Devanagari by Gemini
     parts: tuple[tuple[tuple[float, float], ...], ...] = ()  # per sentence: each part's (start, end)
     misheard: tuple[str, ...] = ()  # OmniVoice: lines Whisper still heard wrong after the retries
+    prosody: dict | None = None  # how lively the voice came out (pitch range, flat seconds); see flat_problems
+    flat: tuple[str, ...] = ()  # what the flatness check found (empty = lively enough)
 
 
 def is_hinglish(sentence: str) -> bool:
@@ -105,8 +110,24 @@ def _voices_for(settings: Settings, engine: str) -> tuple[str, str]:
         (settings.edge_voice_en, settings.edge_voice_hi)
 
 
+def _scenes(text: str) -> list[list[str]]:
+    """Each line of the text is a scene, its sentences in order."""
+    return [found for chunk in (text or "").splitlines() if (found := sentences(chunk))]
+
+
+def narrator_of(settings: Settings) -> narrators.Narrator | None:
+    if not settings.narrator:
+        return None
+    try:
+        return narrators.load(settings.narrator)
+    except narrators.NarratorError as exc:
+        raise VoiceError(str(exc)) from None
+
+
 def plan(http: Http, key: str, settings: Settings, text: str, engine: str = "") -> tuple[list[Line], int]:
-    said = sentences(text)
+    scenes = _scenes(text)
+    said = [s for scene in scenes for s in scene]
+    scene_of = [n for n, scene in enumerate(scenes) for _s in scene]
     if not said:
         raise VoiceError("Nothing to say.")
     if sum(map(len, said)) > settings.max_chars:
@@ -121,15 +142,24 @@ def plan(http: Http, key: str, settings: Settings, text: str, engine: str = "") 
         # The rewrite returns plain sentences: a Hinglish line keeps its pause before and after, not inside.
         for n, fixed in zip(hinglish, to_devanagari(http, key, settings, [directed[n].text for n in hinglish])):
             d = directed[n]
-            directed[n] = direction.Directed(d.lead, (direction.Part(fixed, d.parts[0].speed, d.parts[-1].pause),))
+            directed[n] = direction.Directed(d.lead, (direction.Part(fixed, d.parts[0].speed, d.parts[-1].pause),), d.mark)
     en, hi = _voices_for(settings, engine or settings.engine)
+    who = narrator_of(settings)
     lines: list[Line] = []
     for n, d in enumerate(directed):
-        if lines and d.lead:
-            lines[-1] = replace(lines[-1], pause=lines[-1].pause + d.lead)
+        how = who.delivery[d.mark] if who and d.mark else narrators.Delivery()
+        if lines and (d.lead or how.before):  # a mark's "before" is the least gap before it; [pause x] adds to it
+            gap = max(lines[-1].gap, how.before) + d.lead if who else -1.0
+            lines[-1] = replace(lines[-1], pause=lines[-1].pause + d.lead, gap=round(gap, 3))
+        last_in_scene = n + 1 == len(directed) or scene_of[n + 1] != scene_of[n]
         for k, part in enumerate(d.parts):
             voice, lang = (hi, "hi") if DEVANAGARI.search(part.text) else (en, "en-us")
-            lines.append(Line(part.text, voice, lang, n, part.speed, part.pause, k == len(d.parts) - 1))
+            last = k == len(d.parts) - 1
+            gap = -1.0
+            if who:  # the narrator's pauses: by how the sentence ends and where it sits, never two alike
+                gap = part.pause + (max(who.pause_after(part.text, last_in_scene, n), how.after) if last else 0.0)
+            lines.append(Line(part.text, voice, lang, n, part.speed * how.speed, part.pause, last, scene_of[n],
+                              how.alone, round(gap, 3)))
     return lines, len(hinglish)
 
 
@@ -151,8 +181,13 @@ def speak(http: Http, key: str, settings: Settings, home: Path, text: str, out: 
            # lines spoken before (same words, voice file and settings) come from here instead of being spoken again
            "cache": str(home / "studio/cache/voice-lines"),
            "lines": [{"text": years_aloud(ln.text), "voice": ln.voice, "lang": ln.lang,
-                      "speed": round(min(2.0, settings.speed * ln.speed), 3),
-                      "pause": round((settings.pause if ln.last else 0.0) + ln.pause, 3)} for ln in lines]}
+                      "speed": round(min(2.0, settings.speed * ln.speed), 3), "scene": ln.scene, "alone": ln.alone,
+                      "context": " ".join(x.text for x in lines if x.scene == ln.scene),
+                      "pause": ln.gap if ln.gap >= 0 else round((settings.pause if ln.last else 0.0) + ln.pause, 3)}
+                     for ln in lines]}
+    who = narrator_of(settings)
+    if who:
+        job.update(wpm=who.speaking_wpm, slack=who.slack, flat=vars(who.flat))
     worker = Path(__file__).with_name("voice_worker.py")
     try:
         # -I: isolated, so the worker's folder is not on its path (the studio's queue.py and profile.py
@@ -169,7 +204,25 @@ def speak(http: Http, key: str, settings: Settings, home: Path, text: str, out: 
     lines_, parts = _sentences(lines, result["lines"])
     misheard = tuple(f"{' '.join(ln.text for ln in lines[a:b + 1])} (heard: {heard})"
                      for a, b, heard in result.get("misheard") or ())
-    return Speech(out, float(result["seconds"]), lines_, rewritten, parts, misheard)
+    prosody = result.get("prosody")
+    return Speech(out, float(result["seconds"]), lines_, rewritten, parts, misheard, prosody,
+                  tuple(flat_problems(prosody, who.flat if who else narrators.Flat())))
+
+
+def flat_problems(prosody: dict | None, limits: narrators.Flat) -> list[str]:
+    """The flatness check (word-alarm's monotone rule): the whole voice's pitch range, the share of voiced
+    seconds that barely move, and each monotone stretch. Empty = lively enough."""
+    if not prosody or not prosody.get("voiced"):
+        return []
+    found = []
+    if prosody["range"] < limits.min_range:
+        found.append(f"pitch moves only {prosody['range']:.1f} semitones (at least {limits.min_range:g})")
+    if prosody["flat_share"] > limits.max_share:
+        found.append(f"{prosody['flat_share']:.0%} of voiced seconds are flat (at most {limits.max_share:.0%})")
+    stretches = [s for s in prosody.get("monotone") or () if s[1] - s[0] >= limits.stretch]
+    if stretches:
+        found.append("monotone at " + ", ".join(f"{a:.0f}–{b:.0f} s" for a, b in stretches))
+    return found
 
 
 def voice_file(settings: Settings, home: Path) -> Path:
@@ -192,9 +245,31 @@ def _omni_job(settings: Settings, home: Path) -> dict:
             "retries": settings.voice_retries}
 
 
-def clone(settings: Settings, home: Path, audio: Path, text: str = "", lang: str = "en") -> tuple[Path, str, float]:
+def clone_narrator(settings: Settings, home: Path, name: str, source: Path) -> tuple[Path, str, float]:
+    """A narrator's voice file from its reference clip, by the recipe in narrators/<name>/voice.yaml
+    (``source``: the stretch, its words, whether a music bed is separated out first). The clip's own pauses
+    are kept, so the clone learns how this narrator pauses."""
+    try:
+        who = narrators.load(name)
+    except narrators.NarratorError as exc:
+        raise VoiceError(str(exc)) from None
+    if not who.file:
+        raise VoiceError(f"narrators/{name}/voice.yaml has no file: to write the voice to")
+    src = who.source
+    own = replace(settings, omni_voice=who.file)
+    return clone(own, home, source, str(src.get("words") or ""), "en", start=float(src.get("start") or 0),
+                 end=float(src.get("end") or 0), separate=bool(src.get("separate")), keep_gap=NATURAL_GAP)
+
+
+NATURAL_GAP = 1.0  # a narrator's clip keeps pauses up to 1 s (voice_worker.NATURAL_GAP)
+
+
+def clone(settings: Settings, home: Path, audio: Path, text: str = "", lang: str = "en", start: float = 0,
+          end: float = 0, separate: bool = False, keep_gap: float = 0) -> tuple[Path, str, float]:
     """Your recording → the OmniVoice voice file (once). ``text``: its exact words; "" = Whisper writes them
-    and the first whole sentences up to 10 s are kept. Returns (file, the words it used, seconds)."""
+    and the first whole sentences up to 10 s are kept. ``start``/``end``: a stretch of a longer clip;
+    ``separate``: take a music bed out first; ``keep_gap``: pauses kept up to this (0 = cut to 0.2 s).
+    Returns (file, the words it used, seconds)."""
     python, _models = _paths(settings, home)
     if not python.is_file():
         raise VoiceError(f"The studio's voices are not installed ({python} missing): run orchestrator/studio/install.sh --omnivoice")
@@ -203,18 +278,33 @@ def clone(settings: Settings, home: Path, audio: Path, text: str = "", lang: str
         out = out.with_name(out.stem + "-hi" + out.suffix)
     out.parent.mkdir(parents=True, exist_ok=True)
     job = {"engine": "clone", "audio": str(audio), "text": text, "out": str(out), "seconds": 10, "lang": lang,
-           "threads": settings.threads, "omni_model": _omni_job(settings, home)["omni_model"], "dtype": settings.omni_dtype, "check": settings.voice_check or "small"}
+           "threads": settings.threads, "omni_model": _omni_job(settings, home)["omni_model"], "dtype": settings.omni_dtype, "check": settings.voice_check or "small",
+           "start": start, "end": end, "separate": separate, "keep_gap": keep_gap}
     worker = Path(__file__).with_name("voice_worker.py")
     try:
         done = subprocess.run([str(python), "-I", str(worker)], input=json.dumps(job), capture_output=True, text=True,
-                              timeout=TIMEOUT, check=False)
+                              timeout=TIMEOUT * (3 if separate else 1), check=False)
     except subprocess.TimeoutExpired:
-        raise VoiceError(f"cloning took over {TIMEOUT // 60} minutes") from None
+        raise VoiceError(f"cloning took over {TIMEOUT * (3 if separate else 1) // 60} minutes") from None
     if done.returncode != 0:
         tail = (done.stderr or "").strip().splitlines()[-1:] or ["no error text"]
         raise VoiceError(f"cloning failed: {tail[0][:200]}")
     result = json.loads(done.stdout.strip().splitlines()[-1])
     return out, str(result["text"]), float(result["seconds"])
+
+
+def measure(settings: Settings, home: Path, audio: Path, name: str = "") -> tuple[dict, list[str]]:
+    """How lively a voice file is (pitch range, flat seconds, monotone stretches) and what the flatness check
+    says about it, by the narrator's limits (``name``; "" = the defaults)."""
+    python, _models = _paths(settings, home)
+    limits = narrators.load(name).flat if name else narrators.Flat()
+    done = subprocess.run([str(python), "-I", str(Path(__file__).with_name("voice_worker.py"))],
+                          input=json.dumps({"engine": "prosody", "audio": str(audio), "flat": vars(limits)}),
+                          capture_output=True, text=True, timeout=TIMEOUT, check=False)
+    if done.returncode != 0:
+        raise VoiceError(f"could not measure {audio}: {(done.stderr or 'no error text').strip().splitlines()[-1][:200]}")
+    found = json.loads(done.stdout.strip().splitlines()[-1])
+    return found, flat_problems(found, limits)
 
 
 def _sentences(lines: list[Line], spans: list[list[float]]) -> tuple[tuple, tuple]:

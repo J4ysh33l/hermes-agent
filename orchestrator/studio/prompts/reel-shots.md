@@ -14,8 +14,16 @@ each call re-reads everything before it, so one read instead of four saves token
 4. The notes below: the story is theirs.
 
 ## The script (studio/$job/script.json)
-`{"title": "…", "lines": [{"id": "l1", "text": "…"}, …]}`: one sentence per line, ids l1, l2, … About $words
-spoken words ($low–$high) for $seconds s. Language: $language.
+`{"title": "…", "lines": [{"id": "l1", "text": "…", "scene": 1}, {"id": "l2", "text": "…", "scene": 1, "delivery": "twist"}, …]}`:
+one sentence per line, ids l1, l2, … About $words spoken words ($low–$high) for $seconds s. Language: $language.
+- `"scene"`: the story beat the line belongs to (1, 2, 3 … in order; 2–5 lines each, one beat of the bible's
+  formula). The voice speaks a whole scene in one take, so it keeps one intonation; the narrator pauses longer
+  between scenes.
+- `"delivery"` (optional): how the narrator reads this line: `punch`, `twist`, `land`, `aside`, `list` or `quote`.
+  Leave it out for a plain read. The narrator's guide below says when to use each; captions never show it.
+
+### This narrator
+$delivery
 **Write it by the style bible's script formula** (style.md: its hook, its beats in order, its narrator, its humour,
 its last line). Each style has its own voice: never write a neutral script and dress it in the style. For this
 style: tone: $tone. Humour: $humour. Hook families, in order of preference: $hooks (the bible's own hook rule comes

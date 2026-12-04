@@ -81,6 +81,7 @@ class Settings:
     edge_voice_hi: str = "hi-IN-MadhurNeural"  # Edge voice for Hindi (Devanagari text)
     speed: float = 1.0  # 0.5 to 2.0; a page profile's voice.speed wins (default profile: 1.15 ≈ 196 wpm on real scripts)
     pause: float = 0.15  # seconds of silence after each sentence
+    narrator: str = ""  # narrators/<name>: how the voice must sound (pace, pauses, delivery marks, flatness); a page profile's voice.narrator wins
     profile: str = "default"  # the page profile videos use unless one is named (studio/profiles)
     threads: int = 2  # CPU threads the voice may use
     # OmniVoice (studio.engine: omnivoice; install.sh --omnivoice): your cloned voice, CPU, slow but fine overnight
@@ -141,6 +142,7 @@ def parse(raw: dict[str, Any]) -> Settings:
         edge_voice_hi=str(studio.get("edge_voice_hi", base.edge_voice_hi)),
         speed=min(2.0, max(0.5, float(studio.get("speed", base.speed)))),
         pause=float(studio.get("pause", base.pause)),
+        narrator=str(studio.get("narrator", base.narrator)),
         profile=str(studio.get("profile", base.profile)),
         threads=int(studio.get("threads", base.threads)),
         omni_voice=str(studio.get("omni_voice", base.omni_voice)),

@@ -16,7 +16,8 @@ mechanism in the last ~10 s, a button line. White 1-3 word captions at 70 % heig
 - `reel/`: the Hermes build of that demo, deterministic three.js rendered headless over file://.
 
 Profile: `profiles/ink-head.yaml`. Voice: the narrator voice extracted from the Roblox reference video
-(`voices/roblox-cinematic.pt`), the same as the roblox-cinematic profile.
+(`voices/roblox-narrator.pt`), read by its own narrator profile `narrators/ink-narrator/` (brisk, deadpan) until an
+ink-head reference clip is cloned.
 
 ## Make the demo
 ```

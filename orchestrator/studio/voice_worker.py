@@ -14,9 +14,13 @@ sets the gap between sentences.
 - omnivoice: k2-fsa OmniVoice (0.6B, CPU) in your cloned voice ("voice": a prompt file made once by
   "clone" below) or a described one ("instruct"). Extra keys: "steps" (16 fast, 32 best), "dtype" (bf16
   halves the weights' memory), "check" (a faster-whisper model name, "" = no check), "retries".
-  Paragraphs: consecutive lines of the same language and speed (up to ~45 words) are spoken in one
-  call and checked in one Whisper pass; Whisper's word times cut them back into lines (at the quietest
-  moment between them), so captions and pauses still work per line.
+  Scenes: the lines of one scene ("scene" on each line) are spoken in one call, so the scene keeps one
+  intonation, and checked in one Whisper pass; Whisper's word times cut them back into lines (at the
+  quietest moment between them), so captions and pauses still work per line. A line marked "alone" (a
+  punchline, a twist) is its own call; a scene of a few words joins the one before; one over ~90 words
+  is split at a sentence. Pace: "wpm" (speaking rate) within "slack". Flatness: with "flat" (the
+  narrator's limits), a take whose pitch barely moves is spoken again and the liveliest take is kept.
+  The output gains "prosody": the whole voice's pitch range, flat seconds and monotone stretches.
   Memory: OmniVoice and Whisper are never loaded together. All paragraphs are spoken, OmniVoice is
   freed, Whisper listens to each, is freed, and only misheard paragraphs are spoken again (new seed).
   Peak = the larger of the two, not their sum. The output gains "misheard":
@@ -157,28 +161,35 @@ def _heard_right(want: str, heard: str) -> bool:
 SAME_SOUND = str.maketrans({"\u0901": "\u0902", "\u0949": "\u094c", "\u093c": None})
 
 
-PARAGRAPH_WORDS = 45  # ~15 s: one OmniVoice call and one Whisper pass per paragraph, not per line
-SHORTEST = 10  # words: a shorter paragraph joins the one before it (same language and speed)
+PARAGRAPH_WORDS = 90  # ~25 s: a longer scene is split at a sentence (OmniVoice drifts on long text)
+SHORTEST = 6  # words: a shorter scene joins the one before it (same language and speed), unless "alone"
 FILL = 1.3  # OmniVoice's own pauses inside a paragraph (cut out later): time asked = speaking time × this (measured)
 PACE_SLACK = 0.12  # a paragraph whose speaking rate is further than this from the target is spoken again
 SHORTEST_SAY = 1.2  # seconds: never ask for less
 
 
+def _voice_of(line: dict) -> tuple:
+    return line["lang"], float(line["speed"])
+
+
 def _paragraphs(lines: list[dict], most: int = PARAGRAPH_WORDS) -> list[list[int]]:
-    """Consecutive lines spoken in one go: same language and speed, up to ``most`` words."""
+    """Lines spoken in one go: one scene (same language and speed), a line marked "alone" on its own, a scene
+    over ``most`` words split at a line. Lines without "scene" are one scene."""
     groups: list[list[int]] = []
     for i, line in enumerate(lines):
         last = groups[-1] if groups else []
-        if last and (lines[last[0]]["lang"], float(lines[last[0]]["speed"])) == (line["lang"], float(line["speed"])) \
-                and sum(len(_words(lines[k]["text"])) for k in last) + len(_words(line["text"])) <= most:
+        prev = lines[last[-1]] if last else {}
+        same = last and not line.get("alone") and not prev.get("alone") and _voice_of(prev) == _voice_of(line) \
+            and prev.get("scene", 0) == line.get("scene", 0)
+        if same and sum(len(_words(lines[k]["text"])) for k in last) + len(_words(line["text"])) <= most:
             last.append(i)
         else:
             groups.append([i])
     merged: list[list[int]] = []
-    for g in groups:  # a tail of a few words is too short to say well alone: it joins the paragraph before
+    for g in groups:  # a scene of a few words is too short to say well alone: it joins the one before
         prev = merged[-1] if merged else []
-        if prev and sum(len(_words(lines[k]["text"])) for k in g) < SHORTEST and \
-                (lines[prev[0]]["lang"], float(lines[prev[0]]["speed"])) == (lines[g[0]]["lang"], float(lines[g[0]]["speed"])):
+        if prev and not lines[g[0]].get("alone") and not lines[prev[-1]].get("alone") and \
+                sum(len(_words(lines[k]["text"])) for k in g) < SHORTEST and _voice_of(lines[prev[0]]) == _voice_of(lines[g[0]]):
             prev.extend(g)
         else:
             merged.append(list(g))
@@ -264,6 +275,7 @@ def _omnivoice_all(job: dict) -> tuple[list, list]:
     clips: list = [None] * len(lines)
     todo, wrong, attempt = list(range(len(groups))), {}, 0
     stretch = dict.fromkeys(range(len(groups)), FILL)  # per paragraph: time asked ÷ speaking time wanted
+    flat, best = job.get("flat") or {}, {}  # the narrator's flatness limits; per scene: (flat share, its pieces)
     while todo:
         model = _omni(job)
         prompts = {lang: VoiceClonePrompt.load(job[key]) for lang, key in (("en", "voice"), ("hi", "voice_hi"))
@@ -301,10 +313,18 @@ def _omnivoice_all(job: dict) -> tuple[list, list]:
             if pieces and job.get("wpm"):  # the pace it came out at, speaking time only (pauses cut)
                 rate = len(_words(" ".join(texts))) * 60 / max(0.1, sum(len(x) for x in pieces) / RATE)
                 target = float(job["wpm"]) * float(lines[groups[g][0]]["speed"])
-                if abs(rate / target - 1) > PACE_SLACK and attempt < int(job.get("retries", 2)):
+                if abs(rate / target - 1) > float(job.get("slack", PACE_SLACK)) and attempt < int(job.get("retries", 2)):
                     stretch[g] *= rate / target  # too fast: ask for more time next round
                     wrong[g] = f"pace {rate:.0f} words/min, wanted {target:.0f}"
                     continue
+            if pieces and flat:  # a take whose pitch barely moves is spoken again; the liveliest take is kept
+                share = prosody(np.concatenate(pieces), flat)["flat_share"]
+                if g not in best or share < best[g][0]:
+                    best[g] = (share, pieces)
+                if share > float(flat["max_share"]) and attempt < min(int(flat.get("retries", 1)), int(job.get("retries", 2))):
+                    wrong[g] = f"flat: {share:.0%} of its seconds"
+                    continue
+                pieces = best[g][1]
             if pieces:
                 for i, piece in zip(groups[g], pieces):
                     clips[i] = piece
@@ -324,24 +344,121 @@ def _omnivoice_all(job: dict) -> tuple[list, list]:
     return clips, [[groups[g][0], groups[g][-1], said] for g, said in sorted(wrong.items())]
 
 
+# ---- prosody: how much the voice's pitch moves (word-alarm's Pitch.kt, the same rule and numbers) ----
+POINTS = 10  # pitch points a second
+LOW_HZ, HIGH_HZ = 60.0, 400.0
+
+
+def contour(samples, rate: int = RATE):
+    """Pitch in Hz, POINTS a second, 0 where unvoiced: normalised autocorrelation on audio at half ``rate``
+    (word-alarm Pitch.contour)."""
+    import numpy as np
+    x = np.asarray(samples, dtype="float64")
+    x = x[: len(x) // 2 * 2].reshape(-1, 2).mean(1)
+    r = rate // 2
+    hop, frame = r // POINTS, int(r * 0.04)
+    lo, hi = int(r / HIGH_HZ), int(r / LOW_HZ)
+    out = np.zeros(max(0, len(x) // hop))
+    for i in range(len(out)):
+        start = i * hop
+        if start + frame + hi > len(x):
+            break
+        a = x[start:start + frame] - x[start:start + frame].mean()
+        if np.sqrt((a * a).mean()) < 0.01:  # too quiet to be speech
+            continue
+        windows = np.lib.stride_tricks.sliding_window_view(x[start:start + frame + hi], frame)[lo:hi + 1]
+        b = windows - windows.mean(1, keepdims=True)
+        corr = (b @ a) / np.sqrt((a @ a) * (b * b).sum(1) + 1e-12)
+        best = int(corr.argmax())
+        if corr[best] < 0.6:  # not periodic: unvoiced
+            continue
+        lag = best  # the shortest lag nearly as good, so an octave too low is not picked
+        for k in np.flatnonzero(corr[:best + 1] >= 0.9 * corr[best]):
+            if (k == 0 or corr[k] >= corr[k - 1]) and (k == len(corr) - 1 or corr[k] >= corr[k + 1]):
+                lag = int(k)
+                break
+        out[i] = r / (lo + lag)
+    return out
+
+
+def prosody(samples, limits: dict | None = None, rate: int = RATE) -> dict:
+    """The voice's liveliness: pitch range (semitones, 5th–95th percentile), the share of voiced seconds
+    whose pitch spread is under ``block`` semitones (flat), and runs of ``stretch``+ flat seconds (word-alarm
+    Pitch.monotone: a second counts when 40 % of it is voiced)."""
+    import numpy as np
+    limits = limits or {}
+    block, stretch = float(limits.get("block", 1.0)), float(limits.get("stretch", 3))
+    c = contour(samples, rate)
+    voiced = c[c > 0]
+    if voiced.size < POINTS:
+        return {"voiced": 0, "range": 0.0, "flat_share": 0.0, "monotone": [], "hz": 0}
+    semis = 12 * np.log2(voiced / np.median(voiced))
+    flat, counted = [], 0
+    for b in range(len(c) // POINTS):
+        v = c[b * POINTS:(b + 1) * POINTS]
+        v = v[v > 0]
+        if v.size < POINTS * 0.4:
+            flat.append(None)
+            continue
+        counted += 1
+        flat.append(float(np.std(12 * np.log2(v))) < block)
+    runs, b = [], 0
+    while b < len(flat):
+        if not flat[b]:
+            b += 1
+            continue
+        start = b
+        while b < len(flat) and flat[b]:
+            b += 1
+        if b - start >= stretch:
+            runs.append([start, b])
+    return {"voiced": counted, "range": round(float(np.percentile(semis, 95) - np.percentile(semis, 5)), 1),
+            "flat_share": round(sum(1 for f in flat if f) / max(1, counted), 3), "monotone": runs,
+            "hz": round(float(np.median(voiced)))}
+
+
 CLONE_EAR = "large-v3-turbo"  # once per voice: the best word times and words (Hindi too); ~2.3 GB, under the encode's peak
 REF_GAP = 0.2  # seconds: longer pauses (and the breaths in them) in your recording are shortened to this
+# A narrator clone keeps its pauses up to this ("keep_gap"): the clone copies the clip's timing, and a clip whose
+# pauses were all cut to 0.2 s taught the voice never to pause (the flat, even reads of 2026-12-04).
+NATURAL_GAP = 1.0
 
 
-def _tighten(audio, words) -> object:
-    """Your clip with every pause between words cut to REF_GAP: the clone copies the recording's pauses
-    and breaths, so they are taken out of the clip it learns from."""
+def _separate(audio, job: dict):
+    """The voice alone, without the clip's music bed (demucs htdemucs, vocals stem). The bed would be cloned
+    into every line otherwise."""
+    import tempfile
+
     import numpy as np
-    keep, at = [], 0
+    with tempfile.TemporaryDirectory() as tmp:
+        src = os.path.join(tmp, "clip.wav")
+        with wave.open(src, "wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(RATE)
+            f.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+        subprocess.run([sys.executable, "-m", "demucs", "--two-stems=vocals", "-n", "htdemucs", "-j", "1",
+                        "-o", tmp, src], capture_output=True, check=True, timeout=1800)
+        pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", os.path.join(tmp, "htdemucs", "clip", "vocals.wav"),
+                              "-f", "s16le", "-ac", "1", "-ar", str(RATE), "pipe:1"],
+                             capture_output=True, check=True, timeout=EDGE_TIMEOUT).stdout
+    return np.frombuffer(pcm, dtype="<i2").astype("float32") / 32767
+
+
+def _tighten(audio, words, keep: float = REF_GAP) -> object:
+    """Your clip with every pause between words cut to ``keep`` seconds: the clone copies the recording's pauses
+    and breaths. REF_GAP for a plain recording (hesitations out); a narrator's clip keeps its real pauses."""
+    import numpy as np
+    gap_max, keep, at = keep, [], 0
     loudest = float(np.abs(audio).max()) or 1.0
     for w, nxt in pairwise(words):
         gap = audio[int(w.end * RATE):int(nxt.start * RATE)]
         if gap.size and float(np.abs(gap).max()) > loudest * 0.3:
             continue  # speech in the "pause": the word times are off here, cut nothing
-        if nxt.start - w.end > REF_GAP:
-            stop = int((w.end + REF_GAP / 2) * RATE)
+        if nxt.start - w.end > gap_max:
+            stop = int((w.end + gap_max / 2) * RATE)
             keep.append(_fade(audio[at:stop]) if stop > at else audio[at:at])
-            at = int((nxt.start - REF_GAP / 2) * RATE)
+            at = int((nxt.start - gap_max / 2) * RATE)
     keep.append(audio[at:])
     return np.concatenate(keep)
 
@@ -354,6 +471,10 @@ def clone(job: dict) -> dict:
     pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", job["audio"], "-f", "s16le", "-ac", "1", "-ar", str(RATE),
                           "pipe:1"], capture_output=True, check=True, timeout=EDGE_TIMEOUT).stdout
     audio = np.frombuffer(pcm, dtype="<i2").astype("float32") / 32767
+    if job.get("start") or job.get("end"):  # a stretch of a longer clip (a narrator's reference short)
+        audio = audio[int(float(job.get("start") or 0) * RATE):int(float(job["end"]) * RATE) if job.get("end") else None]
+    if job.get("separate"):
+        audio = _separate(audio, job)
     longest, text = float(job.get("seconds", 10)), job.get("text", "").strip()
     ear = _whisper({**job, "check": job.get("ear") or CLONE_EAR})
     words = [w for seg in ear.transcribe(_to16k(audio), language=job.get("lang") or None, word_timestamps=True)[0]
@@ -368,7 +489,7 @@ def clone(job: dict) -> dict:
         end = min(kept[-1].end + 0.25, len(audio) / RATE, (words[len(kept)].start if len(words) > len(kept) else 1e9))
         text, audio, words = "".join(w.word for w in kept).strip(), audio[:int(end * RATE)], kept
     if words:
-        audio = _tighten(audio, words)
+        audio = _tighten(audio, words, float(job.get("keep_gap") or REF_GAP))
     peak = float(np.abs(audio).max()) or 1.0
     audio = audio * min(4.0, 0.7 / peak)  # a quiet recording brought up to a usual level (never clipped)
     import torch
@@ -417,8 +538,10 @@ _HASHES: dict = {}
 def _cache_key(job: dict, line: dict) -> str:
     import hashlib
     voices = {k: _HASHES.setdefault(job.get(k, ""), _file_hash(job.get(k, ""))) for k in ("voice", "voice_hi")}
-    what = {"engine": job.get("engine"), "line": {k: line.get(k) for k in ("text", "voice", "lang", "speed")},
-            **voices, **{k: job.get(k) for k in ("model", "omni_model", "instruct", "steps", "dtype", "wpm", "guidance", "check")}}
+    # "context": the scene it is spoken in (a line sounds different in another scene's take)
+    what = {"engine": job.get("engine"), "line": {k: line.get(k) for k in ("text", "voice", "lang", "speed", "alone", "context")},
+            **voices, **{k: job.get(k) for k in ("model", "omni_model", "instruct", "steps", "dtype", "wpm", "guidance", "check",
+                                                 "slack", "flat")}}
     if job.get("engine") == "kokoro":
         what["model"] = os.path.basename(str(job.get("model")))
     return hashlib.sha256(json.dumps(what, sort_keys=True).encode()).hexdigest()[:32]
@@ -462,6 +585,11 @@ def main() -> int:
     import numpy as np
 
     job = json.load(sys.stdin)
+    if job.get("engine") == "prosody":  # one file measured: {"engine": "prosody", "audio": "x.wav", "flat": {...}}
+        pcm = subprocess.run(["ffmpeg", "-v", "error", "-i", job["audio"], "-f", "s16le", "-ac", "1", "-ar", str(RATE),
+                              "pipe:1"], capture_output=True, check=True, timeout=EDGE_TIMEOUT).stdout
+        print(json.dumps(prosody(np.frombuffer(pcm, dtype="<i2").astype("float32") / 32767, job.get("flat"))))
+        return 0
     if job.get("engine") in ("clone", "convert"):
         print(json.dumps((clone if job["engine"] == "clone" else convert)(job), ensure_ascii=False))
         return 0
@@ -497,7 +625,7 @@ def main() -> int:
         out.setframerate(RATE)
         out.writeframes((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
     print(json.dumps({"seconds": round(len(audio) / RATE, 3), "sample_rate": RATE, "lines": spans,
-                      "misheard": misheard}, ensure_ascii=False))
+                      "misheard": misheard, "prosody": prosody(audio, job.get("flat"))}, ensure_ascii=False))
     return 0
 
 

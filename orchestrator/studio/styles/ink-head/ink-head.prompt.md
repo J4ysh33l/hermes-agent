@@ -2,7 +2,7 @@
 - Source of truth: stickfigure-explainer-kit (STYLE_PROMPT.md below, merged as-is apart from the reference paths;
   demo/scene.js is kept unchanged in references/kit-demo/). It replaces every earlier copy and note.
 - Profile: profiles/ink-head.yaml. Voice: the narrator voice extracted from the Roblox reference video,
-  voices/roblox-cinematic.pt (shared with the roblox-cinematic profile).
+  voices/roblox-narrator.pt, read by narrators/ink-narrator (how this voice must sound) until an ink-head clip is cloned.
 - Engine: pure three.js in reel/ (no Remotion). The Remotion notes in section 7 describe the kit's recipe; here the
   same rules apply in reel/scene.js: everything is a function of the frame number, seeded randomness, words from
   audio/words.json ([{w, t}], aligned to the script's own spelling and punctuation for captions). Toon ramps and
