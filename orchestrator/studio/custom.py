@@ -136,7 +136,9 @@ REVIEW = """These are frames of the scene you built, rendered for real ({stamps}
 Narration: {say}
 
 Judge it as a demanding motion designer: does it show the brief clearly, is anything cut off, overlapping,
-too small to read on a phone, empty, or off the page's colours? If it is good, answer exactly OK.
+too small to read on a phone, empty, or off the page's colours? A place must look like that place, and a real
+person (the brief's "likeness: …") must show every trait named, so a viewer knows who it is. If it is good,
+answer exactly OK.
 Otherwise answer with the complete improved component in one ```tsx block, nothing else.
 
 ```tsx

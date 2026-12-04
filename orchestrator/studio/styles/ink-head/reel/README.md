@@ -65,6 +65,42 @@ name of the shot's world, `{"anchor": name, "offset": [x, y, z]}`, or in a camer
 [x, y, z], "part": "head" | "body" | "hand" | "feet"}` (where that actor stands at the cut; default its head). A figure is
 about 1.9 m tall (head centre at 1.62 m); +z is towards the camera side of every set.
 
+## Custom sets and props
+When no set or prop in the library is the place or thing the line talks about, write one for this video. Declare it at
+the top level and use its name like a library type:
+
+```json
+"custom": {"senateHearing": {"kind": "world", "file": "custom/senateHearing.js", "fallback": "office",
+           "brief": "US Senate hearing room: raised wooden dais with nameplates and mics, seal and flags, a witness table"}},
+"worlds": {"senate": "senateHearing"}
+```
+A prop is `"kind": "prop"` (optional `"fallback"`: a library prop), placed like any prop (`{"type": "nameplate", "pos": …}`).
+The module (`custom/<name>.js`) is one function, with no imports and no `document`, `window`, `Math.random` or `Date`
+(reel/custom.py refuses them; the page runs with no network):
+
+```js
+export default function build(kit, o) {   // o: the world's or prop's spec from shots.json
+  const { THREE, group, L, room, tiles, bricks, chair, desk, textTex, canvas } = kit;
+  room(group, true, { w: 10, d: 10, h: 4, floor: tiles("#3f5d8a", "#2e4568", 6, [3, 3]), wall: bricks("#c8b89a", "#8a7a5a", [3, 1]), ceiling: 0xe8e2d0 });
+  const dais = L.mesh(new THREE.BoxGeometry(8, 0.5, 2.2), L.mat(0x6b4426)); dais.position.set(0, 0.25, -6); group.add(dais);
+  return { anchors: { witness: { pos: [0, 0, -1.7], rot: Math.PI }, chair: [0, 0.5, -6] } };  // a world
+  // a prop returns an Object3D instead (origin on the floor, facing +z)
+}
+```
+**kit:** `THREE`; `group` (a world's own group, already in the scene); `L` = the Look B toolkit (`L.mat(color)` a toon
+material, `L.mesh(geo, mat)` a mesh with the ink outline and shadows); `toon`, `std`, `ink`, `outlined`, `OUT`, `OUT_S`
+(outline thicknesses), `V`, `Q`; textures: `canvas(w, h, draw(g, w, h), repeat)`, `textTex(text, {w, h, bg, fg})` (a sign),
+`tiles(bg, line, n, repeat)`, `bricks(bg, line, repeat)`, `paint(...)`; set helpers: `room(group, true, {w, d, h, floor,
+wall, ceiling})` (a box room open towards +z), `keyLight`, `lights(scene, group, {key, target, extent, fog})` (the Look B
+grades), `fogTo`; furniture: `desk(true, {monitor, clutter, seed})`, `chair(true, color)`; `PROPS` (the library props,
+`PROPS.sign({text})`); `rand(seed)` (a seeded random, 0..1).
+**A world returns** `{anchors}` (required: `{name: [x, y, z]}` or `{name: {pos, rot}}`; a seat anchor puts a sitter on it),
+and optionally `light: {key, target, extent, fog}` (else a default key light), `grades` (`{name: () => …}`, else office,
+daylight, gloom and night), `grade`, `update(t)`. Build it in Look B: toon materials with ink outlines, flat colours,
+drawn-line textures, the same scale as the figures (a person is 1.6 m; a chair seat is 0.45 m).
+If the module fails on the page, its `fallback` is drawn and the critic is told; the check refuses one it can see is wrong.
+A worked example: `example/custom/senateHearing.js` (next to this file in the job). Modules of finished videos are saved and offered to the next writer.
+
 ## Catalogue
 
 ### Worlds (`lib/sets.js`)
@@ -81,10 +117,17 @@ Look B sets are toon-shaded with ink outlines, one hard key light, no bloom and 
   `foreman` (work jacket, belt, white hard hat), `boss` (navy suit, red tie, hair), `tycoon` (burgundy suit, gold tie,
   top hat), `office` (light-blue office shirt, tie, ID badge), `clerk` (cream shirt, red tie, hair in a bun), `worker`
   (plain shirt, cap), `gent` (brown suit, bowler).
-- **Options** (override any preset): `costume` (`overalls`, `vest`, `jacket`, `suit`, `office`, `shirt`), the costume's
-  colours (`shirt`, `over`, `vest`, `scarf`, `base`, `lapel`, `belt`, `tie`, `badge`, `pants`), `hat` (`hardhat`, `cap`,
-  `bowler`, `top`, `none`), `hatColor`, `hair` (`short`, `bun`, `none`; shown without a hat), `hairColor`, `skin` (the head
-  colour, default near-white), `face` (the default face), `scale`.
+- **Options** (override any preset): `costume` (`overalls`, `vest`, `jacket`, `suit`, `office`, `shirt`, `leather`: an
+  open leather jacket over a tee), the costume's colours (`shirt`, `over`, `vest`, `scarf`, `base`, `lapel`, `belt`, `tie`,
+  `badge`, `pants`, `tee`), `longTie` (a tie past the belt), `hat` (`hardhat`, `cap`, `bowler`, `top`, `none`), `hatColor`,
+  `hair` (`short`, `bun`, `swept`: raised and swept back, `swoop`: a big swoop over the forehead, `none`; shown without a
+  hat), `hairColor`, `glasses` (`round`, `rect`, `sun`; drawn on the face), `skin` (the head colour, default near-white),
+  `face` (the default face), `scale`.
+- **Real people** (`"who": "Jensen Huang"`, `"likeness": ["black leather jacket", "black tee", "grey swept-back hair"]`):
+  build every trait from the options, e.g. `{"costume": "leather", "base": "#1d1d20", "tee": "#141416", "hair": "swept",
+  "hairColor": "#7a7a7a"}`; a dark suit, long red tie and golden swoop: `{"costume": "suit", "base": "#1f2a44", "tie":
+  "#c8262e", "longTie": true, "hair": "swoop", "hairColor": "#e8c25a"}`. Pale hair washes out in a bright set: keep
+  grey at #7a7a7a or darker. The check refuses a `who` without at least two likeness traits.
 - **Faces:** `neutral`, `smile`, `smug`, `grin` (laughing, teeth), `shock` (black O, sweat drop), `worried` (sweat
   drop), `sad`, `angry` (the face turns purple), `sleepy`, `side` (a sideways look).
 - **Poses:** `idle`, `walk`, `run`, `panicRun` (arms flailing up), `laugh`, `point`, `shock` (stiff, trembling), `flail`,

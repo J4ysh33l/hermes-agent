@@ -148,6 +148,42 @@
   "up",
   "upish"
  ],
+ "outfit": [
+  "tee",
+  "hoodie",
+  "patched",
+  "suit",
+  "uniform",
+  "overalls",
+  "cardigan",
+  "star",
+  "leather"
+ ],
+ "hair": [
+  "spiky",
+  "short",
+  "side",
+  "curly",
+  "bun",
+  "long",
+  "slick",
+  "swept",
+  "swoop",
+  "bald"
+ ],
+ "hat": [
+  "top",
+  "cap",
+  "police",
+  "cowboy",
+  "beanie",
+  "crown"
+ ],
+ "glasses": [
+  "round",
+  "sun",
+  "rect"
+ ],
  "cast": [
   "dog",
   "crowd"

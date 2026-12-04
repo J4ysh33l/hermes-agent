@@ -76,6 +76,41 @@ when fov ≤ 42 and the subject is under 30 m), `bloom`, `state` (world state), 
 `emphasis` (caption words in red), `captions: false`, `duration`, `tail`, `voOffset`, `sfx`, `mix`. Any `from`/`to`/`look`/`lookTo`/`target`/actor
 `pos` may be a world anchor name or `{"anchor": name, "offset": [x,y,z]}`.
 
+## Custom sets and props
+When no world or prop in the library is the place or thing the line talks about (a container port, a Senate hearing,
+a chip fab), write one for this video. Declare it at the top level and use its name like a library type:
+
+```json
+"custom": {"containerPort": {"kind": "world", "file": "custom/containerPort.js", "fallback": "highway",
+           "brief": "a container port: quay, stacked shipping containers, gantry cranes, a customs gate with a barrier"}},
+"worlds": {"port": {"type": "containerPort", "sign": "NO CHIPS TO CHINA"}}
+```
+A prop is `"kind": "prop"` (optional `"fallback"`: a library prop or building), placed like any prop (`{"type": name, "x",
+"z", "ry", "s"}`). The module (`custom/<name>.js`) is one function, with no imports and no `document`, `window`,
+`Math.random` or `Date` (reel/custom.py refuses them; the page runs with no network):
+
+```js
+export default function build(kit, o) {   // o: the world's or prop's spec from shots.json
+  const { THREE, Kit, group, solid, signTex, rand } = kit;
+  const k = new Kit({ chunk: 0 }), r = rand(o.seed ?? 5);
+  k.box(260, 1, 200, 0xb8b4aa, { y: -0.5 });                       // blocky parts, merged into a few meshes
+  k.box(12, 2.6, 5.2, 0xd8433a, { x: 0, y: 1.3, z: -20, r: 0.08 });  // r: rounded edges
+  k.build(group);
+  return { anchors: { gate: [8, 0, 14], quay: [0, 0, -10] } };      // a world; a prop returns an Object3D
+}
+```
+**kit:** `THREE`; `group` (a world's own group, already in the scene); `Kit` (`box(w, h, d, color, {x, y, z, rx, ry, rz,
+r, mat, tile})`, `cyl`, `cone`, `sphere`, `gable`, `pyramid`, `push`/`pop` transforms, `build(parent)`); materials `M`
+(`M.plastic()`, `M.gold()`, `M.glow()`, …), `solid(color, opts)`, `mat`, `texMat`; textures `canvas(w, h, draw, repeat)`,
+`signTex(text, {bg, fg, border})`; `PROPS` and `BUILDINGS` (each `fn(kit, {x, z, ry, …})` into a `Kit`), `landscape(...)`
+(the patchwork hills, lib/world/landscape.js), `makeRng`, `rand(seed)`, `C` (engine, scene, sky, camera).
+**A world returns** `{anchors}` (required: `{name: [x, y, z]}`), and optionally `heightAt(x, z)`, `haze` (fog density,
+default 0.0004), `bloom`, `update(t, state, c)`. The sky, sun and grade are the engine's, as in every world. Build it in the
+style: bright plastic blocks with rounded edges, saturated colours, the scale of the avatars (an avatar is about 5 units
+tall), a horizon in the wide shots.
+If the module fails on the page, its `fallback` is drawn and the critic is told; the check refuses one it can see is wrong.
+A worked example: `example/custom/containerPort.js` (next to this file in the job). Modules of finished videos are saved and offered to the next writer.
+
 ## Catalogue
 
 ### Worlds (`lib/world/`) — `{"type": name, ...options}`
@@ -106,9 +141,16 @@ Any giant may set `"world"` (name or list): it is then only shown in those world
   chain, sash, top hat), `richMan` (navy suit, chain, sunglasses), `guard` (black uniform, cap), `police`, `townsman`,
   `grandma`, `farmer`, `starKid`.
 - **Avatar options** (override any preset): `shirt`, `pants`, `shoes`, `skin`, `outfit` (`hoodie`, `patched`, `star`,
-  `suit`, `uniform`, `overalls`, `cardigan`, `tee`), `hair` (`spiky`, `short`, `side`, `curly`, `bun`, `long`, `slick`),
-  `hairColor`, `hat` (`top`, `cap`, `police`, `cowboy`, `beanie`, `crown`), `hatColor`, `tie`, `chain`, `sash`,
-  `backpack`, `phone`, `glasses` (`round`, `sun`), `freckles`, `old`, `blush`.
+  `suit`, `uniform`, `overalls`, `cardigan`, `tee`, `leather`: an open leather jacket over a tee, `tee` its colour), `hair`
+  (`spiky`, `short`, `side`, `curly`, `bun`, `long`, `slick`, `swept`: raised and swept back, `swoop`: a big swoop over
+  the forehead, `bald`), `hairColor`, `hat` (`top`, `cap`, `police`, `cowboy`, `beanie`, `crown`), `hatColor`, `tie`,
+  `longTie` (past the belt), `chain`, `sash`, `backpack`, `phone`, `glasses` (`round`, `sun`, `rect`), `freckles`, `old`,
+  `blush`. A preset's extras stay unless turned off (`"chain": false, "glasses": false`).
+- **Real people** (`"who": "Jensen Huang"`, `"likeness": ["black leather jacket", "black tee", "grey swept-back hair"]`):
+  build every trait from the options, e.g. `{"outfit": "leather", "shirt": 1776413, "pants": 1776413, "hair": "swept",
+  "hairColor": 7237230}` (colours as numbers or "#rrggbb"); a navy suit, long red tie and golden swoop: `{"outfit":
+  "suit", "tie": "#c8262e", "longTie": true, "hair": "swoop", "hairColor": "#e8c25a"}`. Pale hair washes out in the sun:
+  keep grey at #6e6e6e or darker. The check refuses a `who` without at least two likeness traits.
 - **Faces:** `neutral`, `smile`, `grin`, `smug`, `worried`, `shocked`, `sad`, `eyes_closed`, `angry`, `suspicious`.
 - **Per-shot actor:** `pos`, `rot`, `pose` (`walk`, `run`, `wave`, `point`, `flail`, `armsUp`, `shrug`, `crouch`, `sit`,
   `phone`, `handsHips`, `slam`, `hide`), `walk` (speed), `rate`, `head` / `headTo` (`down`, `level`, `upish`, `up` or

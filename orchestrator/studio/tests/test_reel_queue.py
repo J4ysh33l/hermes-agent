@@ -51,6 +51,7 @@ class Local:
 
     def __init__(self) -> None:
         self.calls: list[str] = []
+        self.fell_back: list[dict] = []  # custom modules the page "replaced by their fallback"
 
     def voice(self, style, _home, data: Path, out: Path):
         self.calls.append(f"voice {style}")
@@ -72,12 +73,16 @@ class Local:
             Path(str(out) + f".d/{n:02d}-shot{n:02d}.jpg").write_bytes(b"jpg")
         out.write_bytes(b"sheet")
         Path(str(out) + ".probe.json").write_text(json.dumps(PROBE), encoding="utf-8")
+        if self.fell_back:
+            Path(str(out) + ".custom.json").write_text(json.dumps(self.fell_back), encoding="utf-8")
         return out
 
     def probe(self, page: Path, out: Path, data: Path) -> Path:
         self.calls.append("probe")
         out.parent.mkdir(parents=True, exist_ok=True)
         Path(str(out) + ".probe.json").write_text(json.dumps(PROBE[:1]), encoding="utf-8")
+        if self.fell_back:
+            Path(str(out) + ".custom.json").write_text(json.dumps(self.fell_back), encoding="utf-8")
         return Path(str(out) + ".probe.json")
 
     def render(self, page: Path, out: Path, preview: bool, workers: int, data: Path) -> Path:
@@ -147,6 +152,7 @@ class ReelQueue(unittest.TestCase):
         self.assertIn("- move: PUSH_IN, PULL_BACK", ask["body"])  # the vocabulary, from lib/ (vocab.json)
         reel_dir = ROOT / "orchestrator/studio/reel"
         self.assertEqual(self.hub.files["tools/reel/check.py"], (reel_dir / "check.py").read_text(encoding="utf-8"))
+        self.assertEqual(self.hub.files["tools/reel/custom.py"], (reel_dir / "custom.py").read_text(encoding="utf-8"))
         for name in ("style.md", "catalogue.md", "vocab.json", "example/shots.json", "example/script.json"):
             self.assertIn(f"{self.folder}/{name}", self.hub.files)
         self.assertEqual(self.run_queue(), "")  # not answered yet
@@ -226,6 +232,45 @@ class ReelQueue(unittest.TestCase):
         self.assertIn("rendering the plan that passed before", job.data["log"][-1])
         kept = json.loads(job.folder.joinpath("reel/shots.json").read_text(encoding="utf-8"))
         self.assertEqual(kept, SHOTS)
+
+    def test_custom_modules_are_fetched_checked_shown_to_the_critic_and_saved_for_the_next_video(self):
+        port = (STYLE / "custom-examples/containerPort.js").read_text(encoding="utf-8")
+        shots = copy.deepcopy(SHOTS)
+        shots["custom"] = {"containerPort": {"kind": "world", "fallback": "highway", "brief": "a container port with cranes"},
+                           "chipCrate": {"kind": "prop", "brief": "a crate of chips"}}
+        shots["worlds"] = {"town": shots.pop("world"), "port": "containerPort"}
+        shots["shots"][3]["world"] = "port"
+        shots["cast"]["man"].update(who="Jensen Huang", likeness=["black leather jacket", "grey swept-back hair"])
+        job = self.make()
+        self.assertIn(f"{self.folder}/example/custom/containerPort.js", self.hub.files)
+        self.assertIn("## Custom sets and props", self.hub.issues[1]["body"])
+        self.answer(1, **{"script.json": SCRIPT, "shots.json": shots, "custom/containerPort.js": port})
+        self.run_queue()  # custom/crate.js is missing: back to Claude
+        self.assertIn("Claude handed in no custom/chipCrate.js", self.hub.issues[2]["body"])
+        self.local.fell_back = [{"name": "chipCrate", "kind": "prop", "error": "boom"}]
+        self.answer(2, **{"script.json": SCRIPT, "shots.json": shots, "custom/containerPort.js": port,
+                          "custom/chipCrate.js": "export default function build(kit, o) {\n  throw new Error('boom');\n}\n"})
+        self.run_queue()
+        job = queue.load(self.home, job.id)
+        self.assertEqual(job.folder.joinpath("reel/custom/containerPort.js").read_text(encoding="utf-8"), port)
+        critique = self.hub.issues[3]["body"]
+        self.assertIn("- man is Jensen Huang: black leather jacket, grey swept-back hair", critique)
+        self.assertIn("- containerPort (world): a container port with cranes", critique)
+        self.assertIn('custom prop "chipCrate": boom (its fallback was drawn)', critique)
+        self.assertIn("custom modules that fell back: chipCrate", " ".join(job.data["log"]))
+        self.answer(3, **{"critique.json": {"verdict": "ok"}})
+        self.run_queue()
+        self.run_queue(NIGHT)
+        self.assertIn('custom sets/props that fell back to the library:\n- custom prop "chipCrate"',
+                      queue.load(self.home, job.id).data["outputs"]["qc"])
+        saved = self.home / "studio/custom-sets/roblox-cinematic"
+        self.assertTrue((saved / "containerPort.js").is_file())
+        self.assertFalse((saved / "chipCrate.js").exists())  # it fell back in the final render too: not kept
+        # the next video's writer gets it, and hears which sets the last video used
+        chat.handle("make another one about ports", self.home, self.http)
+        nxt = max(self.hub.issues)
+        self.assertIn("containerPort (world, fallback highway): a container port with cranes", self.hub.issues[nxt]["body"])
+        self.assertIn("containerPort (in 1 of the last 1 videos)", self.hub.issues[nxt]["body"])
 
     def test_a_style_whose_page_takes_no_shot_plan_is_refused_with_the_reason(self):
         with tempfile.TemporaryDirectory() as page, mock.patch.object(reel_job, "reel_dir", lambda name: Path(page)):

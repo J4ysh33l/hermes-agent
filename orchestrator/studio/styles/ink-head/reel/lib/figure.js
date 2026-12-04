@@ -12,7 +12,7 @@ import { drawMouth } from "../../../tools/lips.js";
 const FW = 2048, FH = 1024, K = FW / (2 * Math.PI), FCX = FW / 4, FCY = FH / 2;
 const P = (ax, ay) => [FCX + ax * K, FCY - ay * K];
 const E = 0.25, EY = 0.03;
-function drawFace(g, kind, skin, mouth = null) {
+function drawFace(g, kind, skin, mouth = null, glasses = null) {
   const bg = kind === "angry" ? "#d9b8ec" : skin;
   g.fillStyle = bg; g.fillRect(0, 0, FW, FH); // anger-purple face (§2)
   g.fillStyle = g.strokeStyle = "#141210"; g.lineCap = g.lineJoin = "round"; g.lineWidth = 0.05 * K;
@@ -54,6 +54,17 @@ function drawFace(g, kind, skin, mouth = null) {
     case "side": dot(-E + 0.07, EY, 0.045, 0.06); dot(E + 0.07, EY, 0.045, 0.06); brows(0.12, 0.14); line([[-0.1, -0.18], [0.14, -0.2]]); break;
     default: throw new Error(`no face "${kind}" (have: ${FACES.join(", ")})`);
   }
+  // glasses (a likeness trait): ink frames around the eyes, drawn over any expression
+  if (glasses === "rect" || glasses === "round") {
+    g.strokeStyle = "#141210"; g.lineWidth = 0.028 * K;
+    for (const s of [-1, 1]) {
+      g.beginPath();
+      if (glasses === "round") g.ellipse(...P(s * E, EY), 0.12 * K, 0.12 * K, 0, 0, 7);
+      else { const [x, y] = P(s * E - 0.13, EY + 0.1); g.rect(x, y, 0.26 * K, 0.19 * K); }
+      g.stroke();
+    }
+    line([[-E + (glasses === "round" ? 0.12 : 0.13), EY + 0.03], [E - (glasses === "round" ? 0.12 : 0.13), EY + 0.03]]);
+  } else if (glasses === "sun") { for (const s of [-1, 1]) { const [x, y] = P(s * E - 0.14, EY + 0.09); g.fillStyle = "#141210"; g.beginPath(); g.roundRect(x, y, 0.28 * K, 0.16 * K, 0.04 * K); g.fill(); } line([[-E + 0.14, EY + 0.04], [E - 0.14, EY + 0.04]]); }
   // talking: the expression's eyes and brows stay, its mouth is painted over with the spoken shape (tools/lips.js)
   if (mouth && mouth !== "X") {
     const [x0, y0] = P(-0.34, -0.03), [x1, y1] = P(0.34, -0.42);
@@ -72,7 +83,7 @@ function drawCostume(g, kind, c) {
   const X = (u) => u * BW, Y = (h) => (1 - h) * BH, inkc = "#141210";
   const shape = (pts, fill) => { g.beginPath(); pts.forEach(([u, h], i) => (i ? g.lineTo : g.moveTo).call(g, X(u), Y(h))); g.closePath(); g.fillStyle = fill; g.fill(); g.stroke(); };
   const btn = (u, h, r = 9, col = "#e9d9a8") => { g.beginPath(); g.arc(X(u), Y(h), r, 0, 7); g.fillStyle = col; g.fill(); g.stroke(); };
-  const tie = (col) => { shape([[0.485, 0.93], [0.515, 0.93], [0.525, 0.88], [0.475, 0.88]], col); shape([[0.478, 0.88], [0.522, 0.88], [0.535, 0.55], [0.5, 0.5], [0.465, 0.55]], col); };
+  const tie = (col) => { const e = c.longTie ? 0.22 : 0.5; shape([[0.485, 0.93], [0.515, 0.93], [0.525, 0.88], [0.475, 0.88]], col); shape([[0.478, 0.88], [0.522, 0.88], [0.535, e + 0.05], [0.5, e], [0.465, e + 0.05]], col); };
   g.fillStyle = c.base ?? c.shirt; g.fillRect(0, 0, BW, BH);
   g.strokeStyle = inkc; g.lineWidth = 7; g.lineJoin = g.lineCap = "round";
   if (kind === "overalls") { // denim overalls: trousers + bib + straps + pocket + 2 buttons
@@ -107,15 +118,22 @@ function drawCostume(g, kind, c) {
     g.fillStyle = inkc; g.fillRect(X(0.575), Y(0.6), X(0.045), Y(0.56) - Y(0.6));
     g.lineWidth = 7; shape([[0.37, 0.7], [0.43, 0.7], [0.43, 0.62], [0.37, 0.62]], c.shirt);
     g.lineWidth = 4; g.beginPath(); g.moveTo(X(0), Y(0.12)); g.lineTo(X(1), Y(0.12)); g.stroke();
+  } else if (kind === "leather") { // open black leather jacket over a black tee: collar flaps, zips, a sheen
+    shape([[0.4, 1], [0.6, 1], [0.6, 0], [0.4, 0]], c.tee ?? "#1a1a1c");
+    shape([[0.36, 0.99], [0.42, 0.99], [0.44, 0.8], [0.4, 0.72]], c.lapel ?? "#2a2a2e"); shape([[0.64, 0.99], [0.58, 0.99], [0.56, 0.8], [0.6, 0.72]], c.lapel ?? "#2a2a2e");
+    g.strokeStyle = "#8a9098"; g.lineWidth = 5; g.beginPath(); g.moveTo(X(0.4), Y(0.72)); g.lineTo(X(0.4), Y(0.02)); g.moveTo(X(0.6), Y(0.72)); g.lineTo(X(0.6), Y(0.02)); g.stroke();
+    g.fillStyle = "rgba(255,255,255,0.16)"; for (const [u, h] of [[0.28, 0.75], [0.7, 0.68]]) g.fillRect(X(u), Y(h), X(0.025), Y(0) - Y(0.35));
+    g.strokeStyle = inkc; g.lineWidth = 7;
   } else if (kind === "shirt") { // plain shirt + trousers
     shape([[0, 0], [1, 0], [1, 0.32], [0, 0.32]], c.pants ?? "#3a4150");
     shape([[0.42, 0.98], [0.5, 0.9], [0.47, 0.84]], c.shirt); shape([[0.58, 0.98], [0.5, 0.9], [0.53, 0.84]], c.shirt);
     for (let k = 0; k < 3; k++) btn(0.5, 0.45 + k * 0.14, 7, "#f4efe2");
   } else throw new Error(`no costume "${kind}" (have: ${COSTUMES.join(", ")})`);
 }
-export const COSTUMES = ["overalls", "vest", "jacket", "suit", "office", "shirt"];
+export const COSTUMES = ["overalls", "vest", "jacket", "suit", "office", "shirt", "leather"];
 export const HATS = ["hardhat", "cap", "bowler", "top", "none"];
-export const HAIR = ["short", "bun", "none"];
+export const HAIR = ["short", "bun", "swept", "swoop", "none"];
+export const GLASSES = ["round", "rect", "sun"];
 export const HEADS = { down: 0.32, level: 0, up: -0.3 };
 
 export const PRESETS = {
@@ -166,11 +184,19 @@ export function figure(spec = {}) {
       : outlined(new THREE.SphereGeometry(0.27, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), toon(hatColor));
     crown.position.y = o.hat === "top" ? 0.21 : 0.01; g.add(crown);
   } else if (o.hat !== "none" && o.hat != null) throw new Error(`no hat "${o.hat}" (have: ${HATS.join(", ")})`);
+  if (o.hair && !HAIR.includes(o.hair)) throw new Error(`no hair "${o.hair}" (have: ${HAIR.join(", ")})`);
   if ((o.hat === "none" || o.hat == null) && o.hair !== "none") { // a flat dark hair cap (§2)
     const hc = toon(new THREE.Color(o.hairColor ?? "#2b2420"));
     const cap = outlined(new THREE.SphereGeometry(0.372, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.38), hc, OUT_S);
     cap.rotation.x = -0.35; head.add(cap);
     if (o.hair === "bun") { const b = outlined(new THREE.SphereGeometry(0.11, 16, 12), hc, OUT_S); b.position.set(0, 0.3, -0.24); head.add(b); }
+    if (o.hair === "swept") { // a raised front swept back over the crown
+      const q = outlined(new THREE.SphereGeometry(0.3, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), hc, OUT_S); q.scale.set(1.02, 0.42, 1.05); q.position.set(0, 0.25, 0.02); q.rotation.x = -0.25; head.add(q);
+    }
+    if (o.hair === "swoop") { // a big swoop over the forehead, swept to one side
+      const q = outlined(new THREE.SphereGeometry(0.3, 24, 12), hc, OUT_S); q.scale.set(1.25, 0.42, 0.85); q.position.set(0.05, 0.27, 0.12); q.rotation.set(-0.35, 0, -0.18); head.add(q);
+      const back = outlined(new THREE.SphereGeometry(0.3, 24, 12), hc, OUT_S); back.scale.set(1.2, 0.5, 1); back.position.set(0, 0.2, -0.12); head.add(back);
+    }
   }
   // two-segment ink limbs with a ball joint so bends stay a clean continuous line
   const seg = (parent, len, r) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), ink); m.position.y = -len / 2; parent.add(m); const j = new THREE.Group(); j.position.y = -len; parent.add(j); j.add(new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), ink)); return j; };
@@ -188,14 +214,14 @@ export function figure(spec = {}) {
     return l;
   };
   root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
-  root.userData = { upper, head, armR: arm(-1), armL: arm(1), legR: leg(-1), legL: leg(1), g: fc.getContext("2d"), tex, skin: o.skin ?? "#fbf8f2", face: null, lamp };
+  root.userData = { upper, head, armR: arm(-1), armL: arm(1), legR: leg(-1), legL: leg(1), g: fc.getContext("2d"), tex, skin: o.skin ?? "#fbf8f2", glasses: o.glasses ?? null, face: null, lamp };
   setFace(root, o.face ?? "smile");
   return root;
 }
 // mouth: a spoken shape (tools/lips.js) drawn over the expression's mouth while the actor talks; null or "X" = its own
 export function setFace(f, kind, mouth = null) {
   const u = f.userData, key = mouth && mouth !== "X" ? kind + ":" + mouth : kind; if (u.face === key) return;
-  drawFace(u.g, kind, u.skin, mouth); u.tex.needsUpdate = true; u.face = key;
+  drawFace(u.g, kind, u.skin, mouth, u.glasses); u.tex.needsUpdate = true; u.face = key;
 }
 
 // arm = [swing x (neg = forward), spread z (outward), elbow (neg = forearm forward)]

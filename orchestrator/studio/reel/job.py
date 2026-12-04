@@ -1,7 +1,7 @@
 """Path 2 in the queue: a job whose profile says ``render: {engine: reel}`` is made by the style's three.js page
 (styles/<style>/reel) instead of Remotion. Claude works through the handoff repo, at most RUNS runs per video:
 
-    run 1  reel script    script.json + shots.json, checked by Claude itself with tools/reel_check.py (the same
+    run 1  reel script    script.json + shots.json (+ custom/*.js: sets and props the library lacks, reel/custom.py), checked by Claude itself with tools/reel_check.py (the same
                           reel/check.py Hermes runs, with the style's vocab.json), at most 2 fix tries in the run
     run 2  reel critique  Hermes voices the script, aligns the words and renders review stills (540×960, no bloom or
                           DOF) into the handoff repo; Claude judges them against the style's critique.md →
@@ -31,8 +31,8 @@ from string import Template
 from typing import Any
 
 from .. import brief, steps
-from . import check, run, safe, speak, words
-from .paths import STYLES, ReelError, reel_dir
+from . import check, custom, run, safe, speak, words
+from .paths import STYLES, ReelError, home as default_home, reel_dir
 
 RUNS = 3
 SCRIPT, CRITIQUE, FIX = "reel script", "reel critique", "reel fix"
@@ -71,11 +71,11 @@ class Local:
 def handoff_tools() -> dict[str, str]:
     """tools/reel_check.py and the modules it runs (standard library only), copied as they are."""
     files = {"tools/reel_check.py": CHECKER, "tools/reel/__init__.py": ""}
-    files.update({f"tools/reel/{n}": (HERE / n).read_text(encoding="utf-8") for n in ("check.py", "script.py", "paths.py")})
+    files.update({f"tools/reel/{n}": (HERE / n).read_text(encoding="utf-8") for n in ("check.py", "custom.py", "script.py", "paths.py")})
     return files
 
 
-def _style_files(style: str, job: str) -> dict[str, str]:
+def _style_files(style: str, job: str, home: Path | None = None) -> dict[str, str]:
     page = reel_dir(style)
     folder = STYLES / style
     files = {f"studio/{job}/style.md": (folder / f"{style}.prompt.md").read_text(encoding="utf-8"),
@@ -84,7 +84,48 @@ def _style_files(style: str, job: str) -> dict[str, str]:
              f"studio/{job}/example/shots.json": (page / "shots.json").read_text(encoding="utf-8")}
     if (page / "vocab.json").is_file():
         files[f"studio/{job}/vocab.json"] = (page / "vocab.json").read_text(encoding="utf-8")
+    for f in sorted((page / "custom-examples").glob("*.js")):  # worked custom modules (catalogue.md points at them)
+        files[f"studio/{job}/example/custom/{f.name}"] = f.read_text(encoding="utf-8")
+    for name, c in custom.saved(home or default_home(), style).items():  # earlier videos' custom sets, to reuse
+        files[f"studio/{job}/saved/{name}.js"] = c["src"]
     return files
+
+
+RECENT = 5  # videos whose sets the writer is told about
+
+
+def recent_sets(home: Path, style: str) -> str:
+    """The set types the last videos in this style used, so the writer does not reach for the same ones again."""
+    try:
+        got = json.loads((custom.saved_dir(home, style) / "recent.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "(no earlier videos in this style)"
+    counts: dict[str, int] = {}
+    for video in got[-RECENT:]:
+        for t in video:
+            counts[t] = counts.get(t, 0) + 1
+    return ", ".join(f"{t} (in {n} of the last {len(got[-RECENT:])} videos)" for t, n in
+                     sorted(counts.items(), key=lambda x: -x[1])) or "(none)"
+
+
+def _remember(home: Path, style: str, doc: dict) -> None:
+    worlds = doc.get("worlds") or ({"main": doc["world"]} if doc.get("world") else {})
+    types = sorted({w if isinstance(w, str) else str((w or {}).get("type")) for w in worlds.values()})
+    f = custom.saved_dir(home, style) / "recent.json"
+    try:
+        got = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        got = []
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(json.dumps([*got, types][-20:]) + "\n", encoding="utf-8")
+
+
+def saved_text(home: Path, style: str, job: str) -> str:
+    got = custom.saved(home, style)
+    if not got:
+        return "(none yet)"
+    return "\n".join(f'- {n} ({c.get("kind", "world")}, fallback {c.get("fallback")}): {c.get("brief", "")} '
+                     f"→ studio/{job}/saved/{n}.js" for n, c in sorted(got.items()))
 
 
 def vocab_text(style: str) -> str:
@@ -95,24 +136,44 @@ def vocab_text(style: str) -> str:
     return "\n".join(f"- {k}: {', '.join(v)}" for k, v in vocab.items())
 
 
-def shots_prompt(look: Any, notes: str, seconds: float, job: str) -> str:
+def shots_prompt(look: Any, notes: str, seconds: float, job: str, home: Path | None = None) -> str:
+    home = home or default_home()
     w = look.section("writing")
     secs = brief.seconds_of(look, seconds)
     target = brief.target_words(look, secs)
     return brief._fill("reel-shots", job=job, style=look.name, seconds=round(secs), words=target,
                        low=round(target * 0.85), high=round(target * 1.1), tone=w["tone"], humour=w["humour"] or "none",
                        language=brief.LANGUAGES[w["language"]], vocab=vocab_text(look.name), notes=notes.strip(),
-                       hand_in=_hand_in(job))
+                       saved=saved_text(home, look.name, job), recent=recent_sets(home, look.name), hand_in=_hand_in(job))
 
 
-def critique_prompt(look: Any, job: str, said: list[dict], measured: list[dict] | None = None) -> str:
+def critique_prompt(look: Any, job: str, said: list[dict], measured: list[dict] | None = None,
+                    doc: dict | None = None, fell_back: list[dict] | None = None) -> str:
     refs = list(look.section("render")["references"])
     found = ("Hermes measured these safe-area problems in the stills (heads under the captions or cut by the frame; "
              "each fails rubric point 2 unless the shot means it):\n" + safe.text(measured)) if measured else \
         "Hermes measured no safe-area problems (no head under the captions or cut by the frame)."
+    found += "\n\n" + _facts(doc or {}, fell_back or [])
     return brief._fill("reel-critique", job=job, style=look.name, hand_in=_hand_in(job), measured=found,
                        said="\n".join(f"- shot {s['shot']} ({s['start']:.1f}-{s['end']:.1f} s): \"{s['said']}\"" for s in said),
                        references=(" and the style's reference frames in `studio/" + job + "/references/`" if refs else ""))
+
+
+def _facts(doc: dict, fell_back: list[dict]) -> str:
+    """What the critic checks the pictures against: the real people and their likeness, the custom sets and props
+    with their briefs, and the modules the page could not build (their fallback is in the stills instead)."""
+    people = [f'- {n} is {c["who"]}: {", ".join(map(str, c.get("likeness") or []))}' for n, c in (doc.get("cast") or {}).items()
+              if isinstance(c, dict) and c.get("who")]
+    made = [f'- {n} ({c.get("kind", "world")}): {c.get("brief", "")}' for n, c in custom.entries(doc).items() if isinstance(c, dict)]
+    out = [("Real people in the cast, and the likeness each must show (rubric: real people):\n" + "\n".join(people))
+           if people else "No real people in the cast."]
+    if made:
+        out.append("Custom sets and props written for this video, with their briefs (judge each against its brief):\n"
+                   + "\n".join(made))
+    if fell_back:
+        out.append("These custom modules FAILED on the page, so their fallback was drawn instead: fix the module "
+                   "(its code is in custom/) or the set is wrong in the video:\n" + custom.text(fell_back))
+    return "\n\n".join(out)
 
 
 def fix_prompt(look: Any, job: str, verdict: dict) -> str:
@@ -145,18 +206,19 @@ def usable(look: Any) -> str:
     return ""
 
 
-def start(job: Any, look: Any, notes: str, issue: Callable[[str, Callable[[Any], int], int], int]) -> None:
+def start(job: Any, look: Any, notes: str, issue: Callable[[str, Callable[[Any], int], int], int],
+          home: Path | None = None) -> None:
     """Run 1's issue, with the checker, the style's bible, catalogue, example and vocabulary."""
     if usable(look):
         raise ReelError(usable(look))
     data(job.folder).mkdir(exist_ok=True)
-    prompt = shots_prompt(look, notes, job.data["seconds"], job.id)
+    prompt = shots_prompt(look, notes, job.data["seconds"], job.id, home)
     job.data.update(engine="reel", style=look.name, stage=SCRIPT, round=0, runs=1, calls=job.data.get("calls", 0) + 1)
 
     def send(hand: Any) -> int:
         for path, text in handoff_tools().items():
             hand.put(path, text)
-        return hand.send(_style_files(look.name, job.id), f"studio {job.id}: {SCRIPT}", prompt)
+        return hand.send(_style_files(look.name, job.id, home), f"studio {job.id}: {SCRIPT}", prompt)
 
     job.data["issue"] = issue(SCRIPT, send, 0)
     job.log(f"{SCRIPT}: handoff issue #{job.data['issue']} opened (run 1 of {RUNS})")
@@ -179,6 +241,29 @@ def _fetch(hand: Any, job: Any, names: tuple[str, ...]) -> dict[str, str]:
             raise ReelError(f"Claude handed in no {name} (studio/{job.id}/{name})")
         got[name] = text
     return got
+
+
+def _fetch_custom(hand: Any, job: Any, shots_text: str) -> list[str]:
+    """The custom modules shots.json names → the job's reel/custom/ (stale ones removed). Returns the problems."""
+    d = data(job.folder)
+    try:
+        names = custom.files(d, json.loads(shots_text))
+    except (ValueError, AttributeError):
+        return []
+    folder = d / "custom"
+    for old in folder.glob("*.js") if folder.is_dir() else []:
+        old.unlink()
+    missing = []
+    for rel in names:
+        if not rel.startswith("custom/") or ".." in rel:
+            continue  # the check says why
+        text = hand.read(f"studio/{job.id}/{rel}")
+        if text is None:
+            missing.append(f"Claude handed in no {rel} (studio/{job.id}/{rel})")
+            continue
+        folder.mkdir(exist_ok=True)
+        (d / rel).write_text(text, encoding="utf-8")
+    return missing
 
 
 def _check(job: Any, style: str, voiced: bool = True) -> check.Report:
@@ -209,6 +294,9 @@ def got_script(ctx: Any, job: Any, hand: Any, look: Any, issue: Callable, local:
         return _retry(job, look, issue, [str(exc)])
     (d / "script.json").write_text(got["script.json"], encoding="utf-8")
     (d / "shots.json").write_text(got["shots.json"], encoding="utf-8")
+    missing = _fetch_custom(hand, job, got["shots.json"])
+    if missing:
+        return _retry(job, look, issue, missing)
     try:
         job.data["title"] = str(json.loads(got["script.json"]).get("title") or job.data.get("title", "")).strip()
     except ValueError:
@@ -261,9 +349,12 @@ def _critique(job: Any, look: Any, issue: Callable, local: Local) -> None:
             files[f"studio/{job.id}/references/{f.name}"] = f.read_bytes()
     job.data["round"] = 0
     measured = safe.read(Path(str(sheet) + ".probe.json"))
+    fell_back = custom.failed(Path(str(sheet) + ".custom.json"))
     job.log(f"stills: {len(frames)} frame(s) committed to the handoff repo; safe area: "
-            + (f"{len(measured)} problem(s)" if measured else "ok"))
-    _ask(job, CRITIQUE, critique_prompt(look, job.id, check.timeline(d), measured), issue, files)
+            + (f"{len(measured)} problem(s)" if measured else "ok")
+            + (f"; custom modules that fell back: {', '.join(str(f.get('name')) for f in fell_back)}" if fell_back else ""))
+    doc = json.loads((d / "shots.json").read_text(encoding="utf-8"))
+    _ask(job, CRITIQUE, critique_prompt(look, job.id, check.timeline(d), measured, doc, fell_back), issue, files)
 
 
 def rubric_points(look: Any) -> int:
@@ -334,11 +425,18 @@ def got_fix(ctx: Any, job: Any, hand: Any, look: Any, issue: Callable, local: Lo
         job.log(f"{FIX}: {exc}; rendering the plan that passed before", "ready")
         return
     good = (d / "shots.good.json").read_text(encoding="utf-8")
+    keep = {f: f.read_text(encoding="utf-8") for f in (d / "custom").glob("*.js")} if (d / "custom").is_dir() else {}
     (d / "shots.json").write_text(shots, encoding="utf-8")
+    missing = _fetch_custom(hand, job, shots)
     rep = _check(job, look.name)
+    rep.errors = missing + rep.errors
     changed = script is not None and not _same(script, d / "script.json")
     if rep.errors or changed:
         (d / "shots.json").write_text(good, encoding="utf-8")
+        for f in (d / "custom").glob("*.js") if (d / "custom").is_dir() else []:
+            f.unlink()
+        for f, text in keep.items():  # the modules the plan that passed was checked with
+            f.write_text(text, encoding="utf-8")
         why = "the script changed" if changed else "; ".join(rep.errors[:3])
         job.log(f"{FIX}: the fixed shots fail the check ({why}); rendering the plan that passed before", "ready")
         return
@@ -374,6 +472,15 @@ def render(ctx: Any, job: Any, look: Any, local: Local, qc_run: Callable[..., An
         except (ReelError, OSError, subprocess.SubprocessError) as exc:
             job.log(f"safe area: not measured ({exc})")
             unsafe = []
+    fell_back = custom.failed(d / "safe/frames.jpg.custom.json")
+    doc = json.loads((d / "shots.json").read_text(encoding="utf-8"))
+    try:  # the sets this video used (the next writer hears of them) and its custom modules that worked, to reuse
+        _remember(ctx.home, job.data["style"], doc)
+        kept = custom.save(ctx.home, job.data["style"], d, doc, fell_back)
+        if kept:
+            job.log(f"custom: saved {', '.join(kept)} for later videos")
+    except OSError as exc:
+        job.log(f"custom: not saved ({exc})")
     seconds = _duration(video_path)
     shots = check.timeline(d)
     cover = job.folder / "cover.png"
@@ -390,6 +497,9 @@ def render(ctx: Any, job: Any, look: Any, local: Local, qc_run: Callable[..., An
     if unsafe:
         job.log("safe area: " + "; ".join(f"shot {f['shot']}: {f['problem']}" for f in unsafe[:5]))
     qc = report.summary() + ("\nsafe area: " + ("ok" if not unsafe else f"{len(unsafe)} problem(s)\n" + safe.text(unsafe)))
+    if fell_back:
+        job.log("custom: fell back: " + "; ".join(f"{f.get('name')}: {f.get('error')}" for f in fell_back[:5]))
+        qc += "\ncustom sets/props that fell back to the library:\n" + custom.text(fell_back)
     return {"video": str(video_path), "seconds": seconds, "notes": [], "hooks": {}, "cover": str(cover),
             "qc": qc, "passed": report.passed}
 

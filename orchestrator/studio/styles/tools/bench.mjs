@@ -13,6 +13,7 @@
 // --skip bloom,bokeh turns those passes into no-ops (for a cross-check by subtraction; the frames look wrong).
 // The syncs cost a little themselves, so the --passes total runs a few % over the plain mean.
 import { chromium } from 'playwright';
+import { addCustom, block } from './custom-src.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -64,7 +65,9 @@ const PASSES = async (skip) => {
   const p = await b.newPage({ viewport: { width: 1080 * scale, height: 1920 * scale } });
   p.on('pageerror', (e) => console.error('PAGEERR', e.message));
   const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : 'null');
-  await p.addInitScript(`window.__WORDS=${read(dir + '/audio/words.json')}; window.__SHOTS=${read(path.resolve(opt('shots', dir + '/shots.json')))}; window.__SCALE=${scale}; ${opt('init', '')}`);
+  const shotsText = read(path.resolve(opt('shots', dir + '/shots.json')));
+  await block(p); await addCustom(p, dir, shotsText);
+  await p.addInitScript(`window.__WORDS=${read(dir + '/audio/words.json')}; window.__SHOTS=${shotsText}; window.__SCALE=${scale}; ${opt('init', '')}`);
   const tl = Date.now();
   await p.goto('file://' + dir + '/index.html'); await p.evaluate('window.ready');
   const load = Date.now() - tl;

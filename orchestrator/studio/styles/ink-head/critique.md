@@ -36,8 +36,17 @@ From the style bible (ink-head.prompt.md §2-§4, §7 "Lessons", §8). One line 
     wood grain); nothing is a flat untextured colour.
 16. **Small animals.** Slim and upright with a thin outline; a round body with a big head (rubber duck) fails.
 
+## Places and people (every story)
+17. **The place is the place.** The set is the place the line talks about, recognisable with the sound off: a hearing
+    room has the dais, nameplates and mics; a port has cranes and containers. The nearest library set standing in
+    for it (an office for a hearing, a traffic jam for an export ban) fails: build it as a custom set.
+18. **Real people look like themselves.** Each cast member with a "who" shows their likeness traits (the jacket, the
+    suit and tie, the hair colour and shape, the glasses), so a viewer knows who it is before the caption says it.
+19. **Custom sets and props belong.** A custom module matches its brief, looks finished (no gaps, floating parts or
+    untextured blocks) and is built in this style (the same materials, outlines, palette and scale as the cast).
+
 ## Nothing broken
-17. No figure intersecting the set or floating, no camera inside geometry, no hull showing through a face, nothing
+20. No figure intersecting the set or floating, no camera inside geometry, no hull showing through a face, nothing
     too dark to read at phone brightness.
 
 Not judged on stills: camera motion, cut timing, crossfades and whip-pans (2D composites), bloom, depth of field, captions.

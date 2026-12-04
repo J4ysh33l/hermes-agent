@@ -10,7 +10,10 @@ kit's camera-angle rules (straight top-down aerials, wide shots without the hori
 Refs resolve like tools/timing.js: {line, word: index | "the word", nth, offset, edge}.
 When the style's page has a vocab.json (tools/vocab.mjs reads it from lib/), every name a shot uses is checked too:
 moves, eases, grades, world/giant/vehicle/prop types, cast presets, faces, poses, head angles, sound kinds, and
-that shots only point at worlds, cast, giants and vehicles the document defines."""
+that shots only point at worlds, cast, giants and vehicles the document defines. Custom sets and props
+(reel/custom.py) join the vocabulary once their modules pass the static check. A cast member who is a real person
+("who") needs a "likeness": the signature look that makes them recognisable. One set for most of the video is a
+warning: each place the script talks about gets its own (a custom one when the library lacks it)."""
 
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ from dataclasses import dataclass, field
 from itertools import pairwise
 from pathlib import Path
 
+from . import custom
 from .script import norm as _norm, script_lines, tokens
 
 MIN_SHOT, MAX_SHOT, RUN, SHARE = 0.5, 6.0, 3, 0.5
@@ -80,6 +84,9 @@ def _names(rep: Report, vocab: dict, doc: dict) -> None:
         else:
             one("preset", spec.get("preset"), f"cast {name}")
         one("face", spec.get("face"), f"cast {name}")
+        for kind in ("costume", "outfit", "hat", "hair", "glasses"):  # the look (and a real person's likeness)
+            if spec.get(kind) and kind in vocab:
+                one(kind, spec[kind], f"cast {name}")
     for name, spec in giants.items():
         one("giant", spec.get("type"), f"giant {name}")
     for name, spec in vehicles.items():
@@ -119,6 +126,33 @@ def _names(rep: Report, vocab: dict, doc: dict) -> None:
             rep.errors.append(f'sfx {n}: "{e["kind"]}" is a one-shot; only {", ".join(vocab["bed"])} take "until"')
 
 
+def _likeness(rep: Report, doc: dict) -> None:
+    """A real person ("who": "Jensen Huang") must say how they are recognised: "likeness", at least two traits a
+    viewer knows them by (their clothes, hair, glasses), each made with the cast options or a custom prop."""
+    for name, spec in (doc.get("cast") or {}).items():
+        if not isinstance(spec, dict) or not spec.get("who"):
+            continue
+        traits = spec.get("likeness")
+        if not isinstance(traits, list) or len([t for t in traits if str(t).strip()]) < 2:
+            rep.errors.append(f'cast {name} ({spec["who"]}): a real person needs "likeness": at least two signature '
+                              'traits a viewer knows them by (e.g. ["black leather jacket", "grey swept-back hair"])')
+
+
+def _places(rep: Report, doc: dict) -> None:
+    """One set type standing in for most of the video (a highway for an export ban, an office for a hearing)."""
+    worlds = doc.get("worlds") or ({"main": doc["world"]} if doc.get("world") else {})
+    type_of = {n: (w if isinstance(w, str) else (w or {}).get("type")) for n, w in worlds.items()}
+    shots = doc.get("shots") or []
+    if len(shots) < 6 or not type_of:
+        return
+    first = next(iter(type_of))
+    used = [type_of.get(s.get("world") or first) for s in shots]
+    top = max(set(used), key=used.count)
+    if used.count(top) > len(used) * SHARE:
+        rep.warnings.append(f'the {top} set is on {used.count(top)} of {len(used)} shots: if the script talks about other '
+                            'places, give each its own set (a custom one when the library lacks it)')
+
+
 def _words(reel: Path, voiced: bool = True) -> list[dict]:
     words_file = reel / "audio/words.json"
     words = json.loads(words_file.read_text(encoding="utf-8")) if voiced and words_file.is_file() else []
@@ -153,8 +187,13 @@ def check(reel: Path, shots_file: Path | None = None, page: Path | None = None, 
     rep = Report()
     doc = json.loads((shots_file or reel / "shots.json").read_text(encoding="utf-8"))
     vocab_file = (page or reel) / "vocab.json"
-    if vocab_file.is_file():
-        _names(rep, json.loads(vocab_file.read_text(encoding="utf-8")), doc)
+    vocab = json.loads(vocab_file.read_text(encoding="utf-8")) if vocab_file.is_file() else None
+    vocab, errors, _ = custom.check(reel, doc, vocab)
+    rep.errors += errors
+    if vocab is not None:
+        _names(rep, vocab, doc)
+    _likeness(rep, doc)
+    _places(rep, doc)
     words = _words(reel, voiced)
     vo = float(doc.get("voOffset", 0))
     end = _end(doc, words)

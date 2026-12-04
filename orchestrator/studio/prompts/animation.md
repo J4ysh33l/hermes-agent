@@ -24,6 +24,9 @@ $customs
   same scene must work on a dark page and a light one (the page's colours change, your code doesn't).
 - No small label above a heading, no gradient text, no glow halos; the accent marks one or two words.
 - Readable on a phone: large type, at most about 8 words on screen at once.
+- A brief with "likeness: …" draws a real person as a flat illustrated figure that shows every trait
+  named (the clothes, the hair colour and shape, glasses): recognisable before the caption names them.
+  A place is drawn with the things that make it that place (a hearing room's dais and nameplates).
 - Never hide or fade out what the voice is still talking about. To show that things merge, repeat or
   point at each other, keep every container on screen and draw the link between them (an arrow, a
   ghosted copy, a tick); a box that vanishes looks like a broken scene.

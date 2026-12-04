@@ -57,7 +57,8 @@
   "jacket",
   "suit",
   "office",
-  "shirt"
+  "shirt",
+  "leather"
  ],
  "hat": [
   "hardhat",
@@ -65,6 +66,18 @@
   "bowler",
   "top",
   "none"
+ ],
+ "hair": [
+  "short",
+  "bun",
+  "swept",
+  "swoop",
+  "none"
+ ],
+ "glasses": [
+  "round",
+  "rect",
+  "sun"
  ],
  "face": [
   "neutral",

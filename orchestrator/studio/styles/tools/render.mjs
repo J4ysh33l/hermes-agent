@@ -24,6 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { customScripts, block } from './custom-src.mjs';
 
 const args = process.argv.slice(2);
 const dir = path.resolve(args[0] || '.');
@@ -44,9 +45,11 @@ const words = read(path.join(DATA, 'audio/words.json')) || '[]';
 const shotsJson = read(SHOTS_FILE) || 'null';
 // everything but shots.json (page + the whole lib/ tree): a change here can affect every frame
 const codeFiles = (d, rel = '') => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
-  e.isDirectory() ? (['node_modules', 'cache', 'audio', 'examples'].includes(e.name) || e.name.startsWith('.') ? [] : codeFiles(path.join(d, e.name), rel + e.name + '/'))
+  e.isDirectory() ? (['node_modules', 'cache', 'audio', 'examples', 'custom-examples'].includes(e.name) || e.name.startsWith('.') ? [] : codeFiles(path.join(d, e.name), rel + e.name + '/'))
     : /\.(js|html|css)$/.test(e.name) && !/\.[cm]js$/.test(e.name) ? [rel + e.name] : []);
 // …and shots.json's top level (world, cast, giants, vehicles, props): shared by every shot
+// …and the custom sets/props it names (their code, like the page's, is in every shot it shows)
+const CUSTOM = customScripts(DATA, shotsJson);
 const docTop = (() => { try { const d = JSON.parse(shotsJson); delete d.shots; return JSON.stringify(d); } catch { return ''; } })();
 // the shared code the pages import counts as page code too: tools/*.js (timing.js), reel/look/ and reel/lib/
 // (toon, post, the asset loader and catalog.json)
@@ -55,13 +58,15 @@ const shared = [...fs.readdirSync(TOOLS_DIR).filter((f) => /\.js$/.test(f)).map(
   ...['look', 'lib'].flatMap((d) => fs.existsSync(path.join(REEL, d))
     ? fs.readdirSync(path.join(REEL, d)).filter((f) => /\.(js|json)$/.test(f)).map((f) => path.join(REEL, d, f)) : [])].sort();
 const pageHash = sha(codeFiles(dir).sort().map((f) => f + read(path.join(dir, f))).join('\n')
-  + shared.map((f) => f + read(f)).join('\n') + words + docTop);
+  + shared.map((f) => f + read(f)).join('\n') + words + docTop + CUSTOM.map((c) => c.name + c.src).join('\n'));
 
 async function openPage(browser) {
   const p = await browser.newPage({ viewport: { width: 1080 * SCALE, height: 1920 * SCALE } });
   p.on('pageerror', (e) => console.error('PAGEERR', e.message));
   p.on('console', (m) => m.type() === 'error' && console.error('CONSOLE', m.text()));
+  await block(p);
   await p.addInitScript(`window.__WORDS=${words}; window.__SHOTS=${shotsJson}; window.__SCALE=${SCALE}; window.__POST_OFF=${POST_OFF};`);
+  for (const c of CUSTOM) await p.addInitScript(c.script);
   await p.goto('file://' + path.join(dir, 'index.html'));
   await p.evaluate('window.ready');
   return p;
@@ -72,6 +77,8 @@ async function openPage(browser) {
   const browsers = await Promise.all(Array.from({ length: WORKERS }, () => chromium.launch(LAUNCH)));
   const pages = await Promise.all(browsers.map(openPage));
   const meta = await pages[0].evaluate('window.META');
+  const failed = await pages[0].evaluate('window.CUSTOM_FAILED || []');
+  for (const f of failed) console.log(`custom ${f.kind} "${f.name}" failed: ${f.error} (its fallback is used)`);
   const fps = meta.fps, frames = Math.round(meta.duration * fps);
   const size = await pages[0].evaluate('[document.querySelector("canvas").width, document.querySelector("canvas").height]');
 
