@@ -23,7 +23,7 @@ import { WORLDS } from "./lib/sets.js";
 import { PROPS } from "./lib/props.js";
 import { cameraPose, MOVES } from "./lib/camera.js";
 import { gas as makeGas, speedLines } from "./lib/fx.js";
-import { heads } from "../../tools/probe.js";
+import { heads, blocking } from "../../tools/probe.js";
 import { cues, mouthAt } from "../../tools/lips.js";
 import { customOf, guarded, anyAnchor, seeded, canvasOf } from "../../tools/custom.js";
 import * as CORE from "./lib/core.js";
@@ -210,6 +210,7 @@ function poseActor(s, name, t) {
 
 function applyState(t, si, whipYaw = 0) {
   const s = SHOTS[si], lt = t - s.start, u = (t - s.start) / (s.end - s.start), w = worldOf(s);
+  CUR = s;
   for (const x of Object.values(worlds)) x.group.visible = x === w;
   const grade = s.grade ?? DOC.grade ?? w.grade;
   if (!w.grades[grade]) throw new Error(`shot "${s.name}": the ${grade} grade is not available in this world (have: ${Object.keys(w.grades).join(", ")})`);
@@ -310,8 +311,12 @@ window.renderFrame = (i) => {
 };
 window.grabFrame = (i, q = 0.93) => { window.renderFrame(i); return out.toDataURL("image/jpeg", q); };
 // the safe-area probe for the frame just rendered: caption text rows (baseline 0.70, 92 px) and each head on screen
+// and the blocking checks (hidden heads, backs to the camera) for the actors of the shot on screen
+let CUR = null;
 window.probe = () => ({ band: DOC.captions === false ? null : [0.65, 0.72],
-  heads: heads(camera, Object.entries(cast).map(([name, { f }]) => ({ name, head: f.userData.head, r: 0.36 }))) });
+  heads: heads(camera, Object.entries(cast).map(([name, { f }]) => ({ name, head: f.userData.head, r: 0.36 }))),
+  blocking: blocking(camera, scene, Object.entries(cast).filter(([n]) => CUR?.actors?.[n]).map(([name, { f }]) =>
+    ({ name, head: f.userData.head, r: 0.36, root: f, back: !!CUR.actors[name].back }))) });
 const shotAt = (t) => { let k = 0; for (let i = 0; i < SHOTS.length; i++) if (t >= SHOTS[i].start) k = i; return k; };
 
 // resolve every time, point and prop once the words are known

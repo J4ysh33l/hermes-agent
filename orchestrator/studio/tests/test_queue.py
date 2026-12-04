@@ -128,6 +128,9 @@ class Hub:
 
     def get(self, call) -> dict:
         path = call.url.split("contents/")[1]
+        inside = sorted({f[len(path) + 1:].split("/")[0] for f in self.files if f.startswith(path + "/")})
+        if path not in self.files and inside:  # a folder: its entries
+            return [{"name": n, "type": "file" if f"{path}/{n}" in self.files else "dir"} for n in inside]
         if path not in self.files:
             return http_error(404)(call)
         data = self.files[path]

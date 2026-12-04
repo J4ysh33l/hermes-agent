@@ -40,13 +40,19 @@ From the style bible (ink-head.prompt.md §2-§4, §7 "Lessons", §8). One line 
 17. **The place is the place.** The set is the place the line talks about, recognisable with the sound off: a hearing
     room has the dais, nameplates and mics; a port has cranes and containers. The nearest library set standing in
     for it (an office for a hearing, a traffic jam for an export ban) fails: build it as a custom set.
+    It fits the time too: a story set in 1847 shows no modern signs, neon, cars or office furniture.
 18. **Real people look like themselves.** Each cast member with a "who" shows their likeness traits (the jacket, the
     suit and tie, the hair colour and shape, the glasses), so a viewer knows who it is before the caption says it.
 19. **Custom sets and props belong.** A custom module matches its brief, looks finished (no gaps, floating parts or
     untextured blocks) and is built in this style (the same materials, outlines, palette and scale as the cast).
 
+20. **Blocking.** Nothing stands between the camera and a face (a pole, post, wall, sign or prop in front of it,
+    or a foreground object crossing it); nobody shows their back to the camera unless the shot is about that; heads
+    don't overlap; nobody is sunk into the floor or walking through a set piece; no frame is empty or washed out
+    (fog, snow or a blank wall filling it). Check the start and the end of each shot, not only the middle.
+
 ## Nothing broken
-20. No figure intersecting the set or floating, no camera inside geometry, no hull showing through a face, nothing
+21. No figure intersecting the set or floating, no camera inside geometry, no hull showing through a face, nothing
     too dark to read at phone brightness.
 
 Not judged on stills: camera motion, cut timing, crossfades and whip-pans (2D composites), bloom, depth of field, captions.

@@ -1,8 +1,10 @@
-# Studio job $job · reel run 1 of 3: the script and the shots ($style)
+# Studio job $job · reel run 1 of 4: the script and the shots ($style)
 
 You write a $seconds-second vertical story reel in the **$style** style: the narration (script.json) and the shot
 plan (shots.json) that a three.js engine renders as it is. Nothing is drawn by hand afterwards: every picture comes
-from your shots.json, so a shot the engine cannot build does not exist. Read these first, in this order:
+from your shots.json, so a shot the engine cannot build does not exist. Read these first, in this order, all in ONE
+command (`cat studio/$job/style.md studio/$job/catalogue.md studio/$job/example/script.json studio/$job/example/shots.json`;
+each call re-reads everything before it, so one read instead of four saves tokens and loses nothing):
 
 1. `studio/$job/style.md`: the style bible (how these reels look, sound and are cut). Follow it.
 2. `studio/$job/catalogue.md`: the engine's shots.json format and everything in its library (worlds, cast,

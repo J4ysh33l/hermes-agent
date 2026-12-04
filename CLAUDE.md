@@ -24,6 +24,8 @@ in `/opt/hermes-setup`. At the start of a studio session:
 - Three.js reel styles (roblox-cinematic, ink-head): `python -m orchestrator.studio reel demo <style>` (no
   HERMES_HOME/NODE_PATH to export, no node_modules to link: it finds the cloud home and links or installs
   `orchestrator/studio/styles/node_modules` itself). Helpers live in `orchestrator/studio/reel/`, never in the scratchpad.
+- Custom sets and props made by earlier videos live in the handoff repo (`custom-sets/<style>/`): Hermes pushes
+  them after each render and pulls the ones a home lacks when a reel job starts; nothing to copy by hand.
 - Tokens come from the environment's variables (`GITHUB_HANDOFF_TOKEN`, `CLAUDE_ROUTINE_URL`,
   `CLAUDE_ROUTINE_TOKEN`); nothing to set up by hand.
 

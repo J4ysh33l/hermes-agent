@@ -334,6 +334,16 @@ class Handoff:
             pass  # tidiness only: the answer is read either way
         return True
 
+    def list(self, path: str) -> list[str]:
+        """The file names in a folder of the repo ([] when there is no such folder)."""
+        try:
+            found = self._call("GET", f"contents/{path}")
+        except HttpError as exc:
+            if exc.status == 404:
+                return []
+            raise HandoffError(f"GitHub handoff: HTTP {exc.status}") from None
+        return sorted(f["name"] for f in found if f.get("type") == "file") if isinstance(found, list) else []
+
     def read(self, path: str) -> str | None:
         """A file Claude committed, or None while it is not there yet."""
         try:
