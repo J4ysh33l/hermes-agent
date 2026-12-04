@@ -4,4 +4,5 @@ import { highway } from "./highway.js";
 import { skyTowers } from "./skyTowers.js";
 import { interior } from "./interiors.js";
 import { plaza } from "./plaza.js";
-export const WORLDS = { stiltTown, highway, skyTowers, interior, plaza };
+import { NEWS } from "./news.js";
+export const WORLDS = { stiltTown, highway, skyTowers, interior, plaza, ...NEWS };

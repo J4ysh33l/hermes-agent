@@ -35,7 +35,13 @@
   "highway",
   "skyTowers",
   "interior",
-  "plaza"
+  "plaza",
+  "hearing",
+  "port",
+  "newsroom",
+  "street",
+  "fab",
+  "trading"
  ],
  "giant": [
   "eye",

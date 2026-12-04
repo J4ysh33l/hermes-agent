@@ -6,7 +6,7 @@ import { T, PROPS } from "../props.js";
 import { dust } from "../life.js";
 
 const plane = () => unitGeo("plane", () => new THREE.PlaneGeometry(1, 1));
-const picture = (key, w, h, draw) => mat("pic:" + key, () => new THREE.MeshStandardMaterial({ map: tex("pic:" + key, w, h, draw, { repeat: false }), roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0.05, emissiveMap: tex("pic:" + key, w, h, draw, { repeat: false }) }));
+export const picture = (key, w, h, draw) => mat("pic:" + key, () => new THREE.MeshStandardMaterial({ map: tex("pic:" + key, w, h, draw, { repeat: false }), roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0.05, emissiveMap: tex("pic:" + key, w, h, draw, { repeat: false }) }));
 // the evidence photo: a sepia snapshot of a man in a top hat beside a giant snail (drawn, not loaded)
 export const PHOTO_DRAW = (g, w, h) => {
   const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, "#efe2c4"); gr.addColorStop(1, "#c9b48a"); g.fillStyle = gr; g.fillRect(0, 0, w, h);
@@ -20,7 +20,7 @@ export const PHOTO_DRAW = (g, w, h) => {
   const v = g.createRadialGradient(w / 2, h / 2, h * 0.2, w / 2, h / 2, h * 0.8); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(60,40,20,.5)"); g.fillStyle = v; g.fillRect(0, 0, w, h);
 };
 
-function room(kit, { w, d, h, wall, floor, ceiling = 0xf4efe6, wallMat, floorMat, openFront = true }) {
+export function room(kit, { w, d, h, wall, floor, ceiling = 0xf4efe6, wallMat, floorMat, openFront = true }) {
   kit.box(w, 0.3, d, floor, { y: -0.15, mat: floorMat ?? T.planks(), tile: [3, 3] });
   kit.box(w, 0.3, d, ceiling, { y: h + 0.15 });
   kit.box(0.3, h, d, wall, { x: -w / 2 - 0.15, y: h / 2, mat: wallMat, tile: wallMat ? [4, 4] : undefined });

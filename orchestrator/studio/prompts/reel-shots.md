@@ -40,8 +40,9 @@ spoken ("three hundred"), no abbreviations, no emoji, no brackets.
 ## Places: every place the script talks about looks like that place
 Picture each line first, then find the set for it. A Senate hearing is a hearing room with a raised dais, nameplates
 and microphones, not the office; an export ban is a port, a border or a customs gate, not a traffic jam; a chip fab
-is a clean room. Use a library set only when it really is the place. When the library has no such set or prop, build
-it (next section). Don't let one set stand in for most of the video, and don't reach again for the sets the last
+is a clean room. The catalogue has news places (a hearing room, a port with a customs gate, a newsroom, a night
+street, a chip fab, a trading floor) next to each style's own; use a library set only when it really is the place.
+When the library has no such set or prop, build it (next section). Don't let one set stand in for most of the video, and don't reach again for the sets the last
 videos in this style used: $recent.
 
 ## Custom sets and props: build what the library lacks
