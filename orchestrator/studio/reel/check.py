@@ -90,8 +90,10 @@ def _names(rep: Report, vocab: dict, doc: dict) -> None:
         one("prop", p.get("type"), f"prop {n}")
     for n, s in enumerate(doc.get("shots") or []):
         where = f'shot {n} "{s.get("name") or s.get("id") or n}"'
-        for kind in ("move", "ease", "grade"):
+        for kind in ("move", "ease", "grade", "in"):
             one(kind, s.get(kind), where)
+        for k in (s.get("fx") or {}):
+            one("fx", k, where)
         if s.get("world") is not None and worlds and s["world"] not in worlds:
             rep.errors.append(f'{where}: world "{s["world"]}" is not one of the document\'s worlds ({", ".join(worlds)})')
         for key, defined in (("actors", cast), ("giants", giants), ("vehicles", vehicles)):
@@ -99,11 +101,15 @@ def _names(rep: Report, vocab: dict, doc: dict) -> None:
                 if name not in defined:
                     rep.errors.append(f'{where}: {key} "{name}" is not defined at the top level ({", ".join(defined) or "none"})')
         for name, a in (s.get("actors") or {}).items():
-            one("pose", a.get("pose"), f"{where} actor {name}")
-            for k in ("face", "faceTo"):
-                one("face", a.get(k), f"{where} actor {name}")
-            for k in ("head", "headTo"):
-                one("head", a.get(k), f"{where} actor {name}")
+            for change in [a, *(c for c in a.get("then") or [] if isinstance(c, dict))]:  # "then": timed changes
+                for k in ("pose", "poseTo"):
+                    one("pose", change.get(k), f"{where} actor {name}")
+                for k in ("face", "faceTo"):
+                    one("face", change.get(k), f"{where} actor {name}")
+                for k in ("head", "headTo"):
+                    one("head", change.get(k), f"{where} actor {name}")
+            for side, h in (a.get("hold") or {}).items():
+                one("prop", h.get("type") if isinstance(h, dict) else h, f"{where} actor {name} hold {side}")
         for m, p in enumerate(s.get("props") or []):
             one("prop", p.get("type"), f"{where} prop {m}")
         sounds += s.get("sfx") or []
@@ -172,6 +178,9 @@ def check(reel: Path, shots_file: Path | None = None, page: Path | None = None, 
         starts.append(None if t is None else t + float(s.get("offset", 0)))
     for k, mark in (doc.get("marks") or {}).items():
         at(mark, f"mark {k}")
+    for n, s in enumerate(shots):  # script refs inside a shot (an actor's "then", a "dieAt", an fx start)
+        for path, ref in _refs(s):
+            at(ref, f'shot {n} "{s.get("name") or n}" {path}')
     for n, e in enumerate([*(doc.get("sfx") or []), *(x for s in shots for x in s.get("sfx") or [])]):
         for key in ("at", "until"):
             if e.get(key) not in (None, "end"):
@@ -200,8 +209,20 @@ def check(reel: Path, shots_file: Path | None = None, page: Path | None = None, 
         top = max(set(moves), key=moves.count)
         if moves.count(top) / len(moves) > SHARE:
             rep.warnings.append(f"{top} on {moves.count(top)} of {len(moves)} shots: vary the camera")
-    _angles(rep, shots)
+    if vocab_file.is_file() and "giant" in json.loads(vocab_file.read_text(encoding="utf-8")):
+        _angles(rep, shots)  # the roblox kit's rules for open worlds with giants; not for ink-head's sets
     return rep
+
+
+def _refs(value, path: str = "") -> list[tuple[str, dict]]:
+    """Every script ref ({"line": ...}) inside a shot, except its cut and sounds (checked on their own)."""
+    if isinstance(value, dict):
+        if "line" in value and path:
+            return [(path.strip(), value)]
+        return [r for k, v in value.items() if not (path == "" and k in ("cut", "sfx")) for r in _refs(v, f"{path} {k}")]
+    if isinstance(value, list):
+        return [r for n, v in enumerate(value) for r in _refs(v, f"{path} {n}")]
+    return []
 
 
 TOP_DOWN, WIDE_FOV, AERIAL_Y = 70.0, 45.0, 20.0

@@ -16,7 +16,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .. import chat, voice
 from .paths import ReelError
 from .script import norm as _norm, script_lines, tokens  # tokens: re-exported
 
@@ -24,6 +23,7 @@ WORKER = Path(__file__).with_name("whisper_worker.py")
 
 
 def whisper(home: Path, mode: str, audio: Path, out: Path, *extra: str) -> list[dict]:
+    from .. import chat, voice  # here, not at the top: chat → queue → reel.job imports this module
     python, _ = voice._paths(chat.Context(home).settings, home)
     if not python.is_file():
         raise ReelError(f"the studio's voice environment is missing ({python}): run orchestrator/studio/install.sh --omnivoice")

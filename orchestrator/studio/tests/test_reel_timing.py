@@ -3,9 +3,12 @@
 import json
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # run_checks runs this file directly from its folder
 
 from orchestrator.studio.reel import words
 from orchestrator.studio.reel.paths import STYLES, ReelError
@@ -64,6 +67,21 @@ def test_every_ref_in_the_committed_reels_resolves(style):
     assert sounds and all(start >= 0 for _, start, _ in sounds)
 
 
+@pytest.mark.parametrize("style", ["ink-head", "roblox-cinematic"])
+def test_vocab_json_is_what_lib_exports(style):
+    """vocab.json (what check.py and Claude's brief allow) is regenerated from the page's lib/, not edited by hand."""
+    reel = STYLES / style / "reel"
+    if not shutil.which("node") or not (STYLES / "node_modules/three").is_dir():
+        pytest.skip("node or the styles' node_modules is missing")
+    before = (reel / "vocab.json").read_text()
+    try:
+        done = subprocess.run(["node", str(STYLES / "tools/vocab.mjs"), str(reel)], capture_output=True, text=True, timeout=120)
+        assert done.returncode == 0, done.stderr
+        assert (reel / "vocab.json").read_text() == before, f"rerun tools/vocab.mjs on {style}: lib/ changed"
+    finally:
+        (reel / "vocab.json").write_text(before)
+
+
 def test_node_modules_must_hold_every_pin_at_its_version(tmp_path, monkeypatch):
     from orchestrator.studio.reel import paths
     styles = tmp_path / "styles"
@@ -108,3 +126,7 @@ def test_reel_captions_keep_path_1s_paging_rules():
     assert words(js) == words(tsx)
     cost = lambda src: re.sub(r"\s+|\.text|\.w|: Word\[\]|: number", "", grab(src, r"return (1 \+ .+?);"))  # noqa: E731
     assert cost(js) == cost(tsx)
+
+
+if __name__ == "__main__":
+    sys.exit(pytest.main([__file__, "-q", "-p", "no:cacheprovider"]))

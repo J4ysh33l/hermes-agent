@@ -6,13 +6,14 @@ the contact sheet is `studio/$job/stills/sheet.jpg`. Under each shot, the narrat
 $said
 
 Judge them against `studio/$job/critique.md` (the style's rubric)$references. Look at every still. For each shot
-that fails a point of the rubric, say what is wrong in the picture and the change to shots.json that fixes it
-(a camera position, a move, a world, an actor's pose or face, a prop, a grade). Things the stills can't show
-(motion, bloom, DOF) are not problems. A plan that is good enough to render is "ok": ask for a fix only for
+that fails a point of the rubric, give the point's number, say what is wrong in the picture and the change to
+shots.json that fixes it (a camera position, a move, a world, an actor's pose or face, a prop, a grade). Hermes
+keeps only fixes for shots of the plan that name a rubric point; a "fix" with none left renders as it is. Things
+the stills can't show (motion, bloom, DOF) are not problems. A plan that is good enough to render is "ok": ask for a fix only for
 things a viewer would notice.
 
 Write `studio/$job/critique.json`:
-`{"verdict": "ok" | "fix", "shots": [{"shot": KK, "problem": "…", "fix": "…"}], "notes": "…"}`
+`{"verdict": "ok" | "fix", "shots": [{"shot": KK, "point": N, "problem": "…", "fix": "…"}], "notes": "…"}`
 then hand in, in ONE shell command:
     cat > studio/$job/critique.json <<'EOF' … EOF$hand_in
 Run nothing else after it.

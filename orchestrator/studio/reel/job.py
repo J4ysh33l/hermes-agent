@@ -5,7 +5,8 @@
                           reel/check.py Hermes runs, with the style's vocab.json), at most 2 fix tries in the run
     run 2  reel critique  Hermes voices the script, aligns the words and renders review stills (540×960, no bloom or
                           DOF) into the handoff repo; Claude judges them against the style's critique.md →
-                          critique.json {"verdict": "ok" | "fix", "shots": [{shot, problem, fix}]}
+                          critique.json {"verdict": "ok" | "fix", "shots": [{shot, point, problem, fix}]}; the gate keeps
+                          only fixes for real shots that name a rubric point
     run 3  reel fix       only on "fix": shots.json again, the script locked (the voice is already recorded)
 
 Hermes checks every answer again. A failed check costs a fix run while runs remain; after the last run a failing
@@ -19,6 +20,7 @@ are your Claude plan's usage, not billed.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -54,12 +56,13 @@ sys.exit(1 if rep.errors else 0)
 
 @dataclass
 class Local:
-    """The slow local steps (tests replace them)."""
-    voice: Callable[..., Any] = speak.speak            # (style, home, data, out) → voice.Speech
-    words: Callable[..., list] = words.make            # (home, data) → [{w, t, e, line, i}]
-    stills: Callable[..., Path] = run.stills           # (page, out, data=, post=)
-    render: Callable[..., Path] = run.render           # (page, out, preview, workers, data=)
-    mix: Callable[..., Path] = run.mix                 # (page, silent, out, data=)
+    """The slow local steps (tests replace them). Looked up when a Local is made, not when this module loads:
+    speak and words import studio.chat → queue → this module, so they may be half-loaded at that point."""
+    voice: Callable[..., Any] = field(default_factory=lambda: speak.speak)   # (style, home, data, out) → voice.Speech
+    words: Callable[..., list] = field(default_factory=lambda: words.make)   # (home, data) → [{w, t, e, line, i}]
+    stills: Callable[..., Path] = field(default_factory=lambda: run.stills)  # (page, out, data=, post=)
+    render: Callable[..., Path] = field(default_factory=lambda: run.render)  # (page, out, preview, workers, data=)
+    mix: Callable[..., Path] = field(default_factory=lambda: run.mix)        # (page, silent, out, data=)
     times: dict[str, float] = field(default_factory=dict)
 
 
@@ -108,7 +111,8 @@ def critique_prompt(look: Any, job: str, said: list[dict]) -> str:
 
 
 def fix_prompt(look: Any, job: str, verdict: dict) -> str:
-    fixes = "\n".join(f"- shot {s.get('shot')}: {s.get('problem', '')} → {s.get('fix', '')}" for s in verdict.get("shots") or [])
+    fixes = "\n".join(f"- shot {s.get('shot')}" + (f" (rubric point {s['point']})" if s.get("point") else "")
+                      + f": {s.get('problem', '')} → {s.get('fix', '')}" for s in verdict.get("shots") or [])
     return brief._fill("reel-fix", job=job, style=look.name, fixes=fixes or "- " + str(verdict.get("notes", "")),
                        hand_in=_hand_in(job))
 
@@ -255,15 +259,55 @@ def _critique(job: Any, look: Any, issue: Callable, local: Local) -> None:
     _ask(job, CRITIQUE, critique_prompt(look, job.id, check.timeline(d)), issue, files)
 
 
+def rubric_points(look: Any) -> int:
+    """How many numbered points the style's critique.md has (0: no rubric)."""
+    rubric = STYLES.parent / str(look.section("render")["critique"])
+    text = rubric.read_text(encoding="utf-8") if rubric.is_file() else ""
+    return max((int(n) for n in re.findall(r"^(\d+)\. ", text, re.M)), default=0)
+
+
+def gate(verdict: Any, shots: int, points: int) -> tuple[dict, list[str]]:
+    """The critique gate: a "fix" is spent only on real shots, each naming the rubric point it fails.
+    Returns the verdict with only the fixes that pass, and why the others were dropped. A "fix" left with none is "ok"."""
+    if not isinstance(verdict, dict):
+        return {"verdict": "ok"}, ["the verdict is not a JSON object"]
+    said = str(verdict.get("verdict", "ok")).lower()
+    if said not in ("ok", "fix"):
+        return {**verdict, "verdict": "ok", "shots": []}, [f'verdict "{said}" is neither "ok" nor "fix"']
+    kept, dropped = [], []
+    for s in verdict.get("shots") or [] if said == "fix" else []:
+        k, point = (s.get("shot"), s.get("point")) if isinstance(s, dict) else (None, None)
+        if not isinstance(k, int) or not 0 <= k < shots:
+            dropped.append(f"shot {k!r} is not a shot of the plan (0-{shots - 1})")
+        elif points and (not isinstance(point, int) or not 1 <= point <= points):
+            dropped.append(f"shot {k}: rubric point {point!r} is not one of 1-{points}")
+        elif not str(s.get("fix", "")).strip():
+            dropped.append(f"shot {k}: no fix given")
+        else:
+            kept.append(s)
+    if said == "fix" and not kept:
+        dropped.append("no fix left: rendering the plan as it is")
+        said = "ok"
+    return {**verdict, "verdict": said, "shots": kept}, dropped
+
+
 def got_critique(ctx: Any, job: Any, hand: Any, look: Any, issue: Callable, local: Local) -> str:
-    """Run 2 answered: "ok" → ready; "fix" → run 3. Returns the verdict."""
+    """Run 2 answered: "ok" → ready; "fix" → run 3 (only fixes that pass the gate). Returns the verdict."""
+    d = data(job.folder)
     try:
         verdict = json.loads(_fetch(hand, job, ("critique.json",))["critique.json"])
     except (ReelError, ValueError) as exc:
         job.log(f"{CRITIQUE}: no readable verdict ({exc}); rendering the plan as it is")
         verdict = {"verdict": "ok"}
-    data(job.folder).joinpath("critique.json").write_text(json.dumps(verdict, ensure_ascii=False, indent=1), encoding="utf-8")
-    said = str(verdict.get("verdict", "ok")).lower()
+    d.joinpath("critique.json").write_text(json.dumps(verdict, ensure_ascii=False, indent=1), encoding="utf-8")
+    try:
+        shots = len(json.loads((d / "shots.json").read_text(encoding="utf-8"))["shots"])
+    except (OSError, ValueError, KeyError, TypeError):
+        shots = 0
+    verdict, dropped = gate(verdict, shots, rubric_points(look))
+    if dropped:
+        job.log(f"{CRITIQUE}: gate: " + "; ".join(dropped[:5]))
+    said = verdict["verdict"]
     job.data["critique"] = said
     if said == "fix" and job.data["runs"] < RUNS:
         job.log(f"{CRITIQUE}: fix asked for {len(verdict.get('shots') or [])} shot(s)")

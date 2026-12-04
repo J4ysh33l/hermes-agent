@@ -159,7 +159,7 @@ class ReelQueue(unittest.TestCase):
         self.assertIn('- shot 1 (', critique["body"])
         self.assertIn('"nobody is allowed to look up."', critique["body"])
 
-        self.answer(3, **{"critique.json": {"verdict": "fix", "shots": [{"shot": 2, "problem": "dark", "fix": "day grade"}]}})
+        self.answer(3, **{"critique.json": {"verdict": "fix", "shots": [{"shot": 2, "point": 11, "problem": "dark", "fix": "day grade"}]}})
         self.run_queue()  # runs 1, its fix and the critique: no run left for a fix, so it renders as it is
         job = queue.load(self.home, job.id)
         self.assertEqual((job.state, job.data["runs"], len(self.hub.issues)), ("ready", 3, 3))
@@ -194,11 +194,15 @@ class ReelQueue(unittest.TestCase):
         job = self.make()
         self.answer(1, **{"script.json": SCRIPT, "shots.json": SHOTS})
         self.run_queue()
-        self.answer(2, **{"critique.json": {"verdict": "fix", "shots": [{"shot": 4, "problem": "too dark", "fix": "grade day"}]}})
+        self.answer(2, **{"critique.json": {"verdict": "fix", "shots": [{"shot": 4, "point": 11, "problem": "too dark", "fix": "grade day"},
+                                                             {"shot": 40, "point": 11, "problem": "x", "fix": "y"},
+                                                             {"shot": 1, "problem": "vague", "fix": "better"}]}})
         self.run_queue()
         run3 = self.hub.issues[3]
         self.assertEqual(run3["title"], f"studio {job.id}: reel fix")
-        self.assertIn("shot 4: too dark → grade day", run3["body"])
+        self.assertIn("shot 4 (rubric point 11): too dark → grade day", run3["body"])
+        self.assertNotIn("vague", run3["body"])  # the gate: no rubric point
+        self.assertIn("shot 40 is not a shot of the plan", " ".join(queue.load(self.home, job.id).data["log"]))
         broken = copy.deepcopy(SHOTS)
         broken["shots"][4]["grade"] = "daylight"
         self.answer(3, **{"shots.json": broken})
@@ -210,11 +214,20 @@ class ReelQueue(unittest.TestCase):
         self.assertEqual(kept, SHOTS)
 
     def test_a_style_whose_page_takes_no_shot_plan_is_refused_with_the_reason(self):
-        (self.home / "brief/brief.yaml").write_text(
-            "studio:\n  profile: ink-head\n  handoff_repo: me/hand\n  research: false\n", encoding="utf-8")
-        reply = chat.handle("make " + NOTES, self.home, self.http)
+        with tempfile.TemporaryDirectory() as page, mock.patch.object(reel_job, "reel_dir", lambda name: Path(page)):
+            reply = chat.handle("make " + NOTES, self.home, self.http)  # a page with no vocab.json
         self.assertIn("draws one fixed story", reply)
         self.assertEqual(self.hub.issues, {})
+
+    def test_a_fix_with_no_fix_left_after_the_gate_renders_as_it_is(self):
+        job = self.make()
+        self.answer(1, **{"script.json": SCRIPT, "shots.json": SHOTS})
+        self.run_queue()
+        self.answer(2, **{"critique.json": {"verdict": "fix", "shots": [{"shot": 1, "point": 99, "problem": "p", "fix": "f"}]}})
+        self.run_queue()
+        job = queue.load(self.home, job.id)
+        self.assertEqual((job.state, job.data["runs"], job.data["critique"], len(self.hub.issues)), ("ready", 2, "ok", 2))
+        self.assertIn("rubric point 99 is not one of 1-", " ".join(job.data["log"]))
 
     def test_an_ok_verdict_is_ready_after_two_runs(self):
         job = self.make()

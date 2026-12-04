@@ -64,7 +64,7 @@ class Tools:
     cover: Callable[..., Path] = cover.make
     qc: Callable[..., qc.Report] = qc.run
     verify: Callable[..., dict[str, str]] = custom.verify  # components: TypeScript and a test render
-    reel: reel_job.Local = field(default_factory=reel_job.Local)  # Path 2: voice, words, stills, render, mix
+    reel: reel_job.Local = field(default_factory=lambda: reel_job.Local())  # Path 2: voice, words, stills, render, mix (made late: reel.job may be half-loaded here)
 
 
 @dataclass
