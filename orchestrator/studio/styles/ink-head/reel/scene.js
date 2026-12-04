@@ -279,6 +279,8 @@ function vignette() {
 const EMPH = new Set((DOC.emphasis || []).map((w) => String(w).toLowerCase()));
 const norm = (w) => w.toLowerCase().replace(/[^a-z0-9']/g, "");
 const chunk = (words) => pages(words, DOC.captions?.words ?? 3).map((p) => ({ words: p.map((w) => w.w), t: p[0].t }));
+// a card wider than the safe width (90 % of the frame) is drawn smaller to fit: no word ever runs off the screen
+const captionFit = (width) => Math.min(1, (W * 0.9) / width);
 function drawCaption(t) {
   if (DOC.captions === false) return;
   const now = t - VO_OFFSET; let c = null;
@@ -286,11 +288,14 @@ function drawCaption(t) {
   if (!c) return;
   ctx.save(); ctx.font = '800 92px "Montserrat"'; ctx.textBaseline = "alphabetic"; ctx.lineJoin = "round";
   const gap = ctx.measureText(" ").width, widths = c.words.map((w) => ctx.measureText(w).width);
-  let x = W / 2 - (widths.reduce((a, b) => a + b, 0) + gap * (c.words.length - 1)) / 2;
+  const line = widths.reduce((a, b) => a + b, 0) + gap * (c.words.length - 1);
+  const fit = captionFit(line + 15);  // the stroke reaches past the letters on both sides
+  ctx.translate(W / 2, H * 0.7); ctx.scale(fit, fit);
+  let x = -line / 2;
   c.words.forEach((word, k) => {
     ctx.shadowColor = "rgba(0,0,0,0.6)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 5;
-    ctx.lineWidth = 15; ctx.strokeStyle = "#000"; ctx.strokeText(word, x, H * 0.7);
-    ctx.shadowColor = "transparent"; ctx.fillStyle = EMPH.has(norm(word)) ? "#ff4d3d" : "#fff"; ctx.fillText(word, x, H * 0.7);
+    ctx.lineWidth = 15; ctx.strokeStyle = "#000"; ctx.strokeText(word, x, 0);
+    ctx.shadowColor = "transparent"; ctx.fillStyle = EMPH.has(norm(word)) ? "#ff4d3d" : "#fff"; ctx.fillText(word, x, 0);
     x += widths[k] + gap;
   });
   ctx.restore();
