@@ -179,8 +179,9 @@ def check_countries(board: Storyboard, world: Path = WORLD) -> Storyboard:
 def voiced(settings: Settings, look: Profile) -> Settings:
     """The studio settings with the page profile's voice in place of studio.engine/voice/speed/pause."""
     v = look.section("voice")
+    own = str(v.get("omni_voice") or "")  # this profile's cloned voice file ("" = the studio's)
     return replace(settings, engine=v["engine"], voice_en=v["voice_en"], voice_hi=v["voice_hi"],
-                   speed=float(v["speed"]), pause=float(v["pause"]))
+                   speed=float(v["speed"]), pause=float(v["pause"]), omni_voice=own or settings.omni_voice)
 
 
 def make(http: Http, keys: Keys, settings: Settings, home: Path, board: Storyboard, out: Path,

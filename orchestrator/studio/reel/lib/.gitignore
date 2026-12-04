@@ -1,0 +1,9 @@
+# built by styles/tools/assets.mjs from packs.json (node tools/assets.mjs). Packs marked inGit (props and sets,
+# a few MB) are committed with catalog.json; the rest (rigged characters, dungeon) stay local, listed in catalog.local.json
+assets/*
+!assets/kaykit-city/
+!assets/kaykit-furniture/
+!assets/kaykit-restaurant/
+!assets/kenney-city/
+!assets/kenney-platformer/
+catalog.local.json

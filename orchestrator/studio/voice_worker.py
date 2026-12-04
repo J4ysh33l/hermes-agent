@@ -33,6 +33,7 @@ Imports nothing from this repo: only that environment has these packages.
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 import wave
@@ -395,6 +396,68 @@ def _trim(samples):
     return samples[max(0, loud[0] - keep):loud[-1] + 1 + keep]
 
 
+# ---- per-line cache: a line spoken before with the same words, voice and settings is not spoken again ----
+CACHE_LIMIT = 300 * 1024 * 1024  # bytes; the least recently used lines go first
+
+
+def _file_hash(path: str) -> str:
+    import hashlib
+    if not path or not os.path.isfile(path):
+        return ""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+_HASHES: dict = {}
+
+
+def _cache_key(job: dict, line: dict) -> str:
+    import hashlib
+    voices = {k: _HASHES.setdefault(job.get(k, ""), _file_hash(job.get(k, ""))) for k in ("voice", "voice_hi")}
+    what = {"engine": job.get("engine"), "line": {k: line.get(k) for k in ("text", "voice", "lang", "speed")},
+            **voices, **{k: job.get(k) for k in ("model", "omni_model", "instruct", "steps", "dtype", "wpm", "guidance", "check")}}
+    if job.get("engine") == "kokoro":
+        what["model"] = os.path.basename(str(job.get("model")))
+    return hashlib.sha256(json.dumps(what, sort_keys=True).encode()).hexdigest()[:32]
+
+
+def _cache_get(job: dict, key):
+    import numpy as np
+    if not key:
+        return None
+    f = os.path.join(job["cache"], key + ".npy")
+    if not os.path.isfile(f):
+        return None
+    os.utime(f)  # recently used
+    return np.load(f)
+
+
+def _cache_put(job: dict, key, clip) -> None:
+    import numpy as np
+    if not key or clip is None:
+        return
+    os.makedirs(job["cache"], exist_ok=True)
+    tmp = os.path.join(job["cache"], key + ".tmp.npy")
+    np.save(tmp, np.asarray(clip, dtype="float32"))
+    os.replace(tmp, os.path.join(job["cache"], key + ".npy"))
+
+
+def _cache_prune(job: dict) -> None:
+    if not job.get("cache") or not os.path.isdir(job["cache"]):
+        return
+    files = sorted((os.path.join(job["cache"], f) for f in os.listdir(job["cache"]) if f.endswith(".npy")), key=os.path.getmtime)
+    total = sum(os.path.getsize(f) for f in files)
+    for f in files:
+        if total <= CACHE_LIMIT:
+            break
+        total -= os.path.getsize(f)
+        os.remove(f)
+
+
+
 def main() -> int:
     import numpy as np
 
@@ -403,11 +466,23 @@ def main() -> int:
         print(json.dumps((clone if job["engine"] == "clone" else convert)(job), ensure_ascii=False))
         return 0
     misheard: list = []
-    if job.get("engine") == "omnivoice":
-        clips, misheard = _omnivoice_all(job)
-    else:
-        make, state = ENGINES[job.get("engine", "kokoro")], {}
-        clips = [make(job, line, state) for line in job["lines"]]
+    keys = [_cache_key(job, line) for line in job["lines"]] if job.get("cache") else [None] * len(job["lines"])
+    clips = [_cache_get(job, k) for k in keys]
+    todo = [i for i, c in enumerate(clips) if c is None]
+    if todo:  # only the lines not spoken before (same words, voice and settings) are spoken now
+        sub = {**job, "lines": [job["lines"][i] for i in todo]}
+        if job.get("engine") == "omnivoice":
+            made, wrong = _omnivoice_all(sub)
+            misheard = [[todo[a], todo[b], heard] for a, b, heard in wrong]
+        else:
+            make, state = ENGINES[job.get("engine", "kokoro")], {}
+            made = [make(sub, line, state) for line in sub["lines"]]
+        bad = {i for a, b, _h in misheard for i in range(a, b + 1)}
+        for i, clip in zip(todo, made):
+            clips[i] = clip
+            if i not in bad:  # a misheard line is spoken again next time
+                _cache_put(job, keys[i], clip)
+        _cache_prune(job)
     parts, spans, at = [], [], 0.0
     for line, raw in zip(job["lines"], clips):
         samples = _trim(raw)

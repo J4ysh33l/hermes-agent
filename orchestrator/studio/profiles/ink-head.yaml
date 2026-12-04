@@ -1,0 +1,60 @@
+# "Ink-head" explainer shorts: stick figures with outlined sphere heads and drawn faces in painterly 3D sets, telling
+# "absurd hook -> ridicule -> catastrophe -> mechanism" micro-stories (60-65 s, one slow camera move per shot).
+# Style bible: styles/ink-head/ink-head.prompt.md. Engine and demo: styles/ink-head/reel/.
+# Voice: the narrator voice extracted from the Roblox reference video (same file as the roblox-cinematic profile).
+extends: default
+description: Ink-head explainer. Toon stick figures in painterly 3D sets, white 1-3 word captions, dry storyteller.
+
+theme:
+  bg: "#140d08"
+  glow: "#2b221c"
+  accent: "#ffffff"
+  cool: "#6e5bb8"
+  font: montserrat
+  background: glow
+
+motion:
+  feel: soft
+  enter: fade
+  exit: cut
+  exit_frames: 0
+  punch: 0.1
+  drift: 0.04
+  transition: fade
+  transition_frames: 8
+
+captions:
+  words: 3
+  size: 92
+  upper: false
+  font: montserrat
+  stroke: 15
+  fill: "#ffffff"
+  outline: "#000000"
+
+voice:
+  engine: omnivoice
+  omni_voice: voices/roblox-cinematic.pt   # inside $HERMES_HOME/studio
+  speed: 1.0
+  pause: 0.15
+
+writing:
+  format: explainer
+  language: en
+  hooks: [cold-open-action]
+  humour: dry, wry
+  tone: past-tense third-person micro-story; line 1 an absurd action, line 2 starts "You see,"; a quoted insult; time skips; flat catastrophe; the mechanism only in the last 10 s; a button line, no CTA; never name the inventor; 2.5-2.8 words a second
+  seconds: 62
+
+elements:
+  music_query: ""
+  memes: off
+
+render:
+  engine: reel              # styles/ink-head/reel (three.js on CPU)
+  claude_via: handoff       # the script, shots and stills critique go through your Claude plan (no API key)
+  critique: styles/ink-head/critique.md
+  references:               # the frames the stills critic sees (styles/ink-head/reference-images/README.md)
+    - styles/ink-head/reference-images/v2_full_2.jpg
+    - styles/ink-head/reference-images/v2_hook.jpg
+    - styles/ink-head/reference-images/v3_full_13.jpg

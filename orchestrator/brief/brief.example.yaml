@@ -255,7 +255,7 @@ studio:
   video_preset: slow          # x264 speed: ultrafast … medium … slow … veryslow (slower = smaller file)
   video_jpeg_quality: 95      # frames as Chrome draws them, before encoding
   video_audio_bitrate: 320k   # AAC
-  video_concurrency: 1        # frames drawn at once; each needs ~0.5–1 GB (the host has 4 GB)
+  video_concurrency: 2        # frames drawn at once; each needs ~0.5–1 GB (the host has 4 GB; 1 if it runs short)
   video_browser: ""           # a Chrome headless shell to use; "" = the one install.sh downloaded
   # Notes → storyboard (python -m orchestrator.studio write). Tried in order; a stronger model writes better scripts.
   script_models:

@@ -103,7 +103,13 @@ line draws; the largest lit), **diagram** (boxes and arrows, top to bottom), **q
 **clipping** (a newspaper headline rebuilt as a card, a highlighter sweeping over the key words), **post**
 (a generic social post card), **meme** (your CC0 image, top/bottom text), **beforeafter** (a wipe from
 before to after), **logo** (the subject named big), **map** (the camera flies from the world to the
-countries, they fill in, a route draws itself, names pop; Natural Earth data, no API key). Any scene can
+countries, they fill in, a route draws itself, names pop; Natural Earth data, no API key), and the kinetic
+scenes ported from reactvideoeditor's free remotion-templates (`remotion/src/scenes/Kinetic.tsx`): **chapter**
+("Part 2" springing up over a drawn rule), **endcard** (the closing line and the page's handle pill),
+**countdown** (from N over the scene), **glitch** (RGB-split headline with jolts), **typewriter** (a message
+typing out), **highlight** (a marker sweeping its *starred* words), **ring** (a ring filling to a %), and from clippkit and Curvable motion (MIT): **notify** (phone notifications
+sliding in), **stats** (a grid of stat cards counting up), **swap** (one word turning into another letter by
+letter, accent flashes). Any scene can
 add `"emoji": "🔥"`, which pops on its first emphasised word. Every scene punches in and keeps a slow
 push; captions are 2–3 words at a time, the word being said in the accent; a progress bar runs along
 the top. Parts of a scene (list items, bars, boxes, events, "after") arrive on the sentence that says them.
@@ -122,9 +128,13 @@ the top. Parts of a scene (list items, bars, boxes, events, "after") arrive on t
   defaults; a storyboard scene can override `enter`/`exit`; scenes compose them for their parts.
 - **Transitions overlap** (`motion.transition`, `transition_frames`): the next scene comes in while the last one
   is still moving: `push`, `whip` (with motion blur), `zoom`, `fade`, `flash` (white), `burn` (warm light
-  sweeping across, film burn), or `none` (exit, then entrance) and `cut`. The scene starts on its first word
+  sweeping across, film burn), `iris` (a circle opens), `clock` (a clock-hand sweep) and `blinds` (ten slats
+  open; these three from the remotion-templates), or `none` (exit, then entrance) and `cut`. The scene starts on its first word
   as before; the outgoing one is drawn a few frames longer underneath. Default `push`, bold `whip`, paper
   `fade`; a scene can pick its own (`"transition": "burn"` for a jump in time).
+- **TikTok captions** (`captions.style: tiktok`, opt-in; default `hermes` below): remotion's template-tiktok,
+  pages grouped by time with `@remotion/captions`' `createTikTokStyleCaptions` (a new page every 1.2 s), white
+  uppercase words with a heavy black stroke, the word being said in the accent, each page springing up.
 - **Captions in phrases:** a page breaks at sentence ends, pauses and commas; inside a phrase the split is
   the one with no lone words, no page ending on "the/of/to", nothing far over `captions.words`. A word too
   wide for the screen shrinks its page (an estimate per font that errs wide); a stat's value is sized to fit
@@ -133,7 +143,7 @@ the top. Parts of a scene (list items, bars, boxes, events, "after") arrive on t
   first sentence starts. Captions are the script as written, its time split over the words by length
   (not Whisper, which drops Hindi in mixed clips).
 - **Quality** (all under `studio:` in brief.yaml): 1080×1920 at 30 fps, H.264 `crf 17` with x264 `slow`,
-  JPEG frames at 95, yuv420p, AAC 320k. One frame at a time (`video_concurrency: 1`) for the 4 GB host.
+  JPEG frames at 95, yuv420p, AAC 320k. Two frames at a time (`video_concurrency: 2`: about half the time of one, ~1–2 GB on the 4 GB host; set 1 if it runs short).
 - **Each job keeps its folder** in `$HERMES_HOME/studio/video/<time>/`: voice.wav, props.json, assets,
   render.log. To preview templates live: `cd orchestrator/studio/remotion && npx remotion studio`.
 - **Versions:** Remotion 4.0.542, React 19.2.9 (exact pins in `remotion/package.json`). Remotion is free
@@ -343,6 +353,21 @@ moves writing jobs on and renders inside `studio.render_window`, one run at a ti
 - **Delivery:** Telegram gets the video (a 720p copy when over 48 MB), the hook clips, the cover and a message
   with the QC summary and the script. Drive (`python -m orchestrator.studio auth drive` once; scope
   `drive.file`, folder "Hermes Studio") gets the full video only when QC passed.
+- **Path 2, the three.js reel styles** (`reel/job.py`): a profile with `render: {engine: reel}` (roblox-cinematic)
+  is made by its style's page (`styles/<style>/reel`) instead of Remotion, written through the handoff repo
+  (`render.claude_via: handoff`, your plan, even when an API key is set) in **at most 3 Claude runs**:
+  1. **reel script** (`prompts/reel-shots.md`): `script.json` + `shots.json`. The issue carries the style bible,
+     the engine's catalogue, a finished example and the vocabulary generated from the engine's `lib/`
+     (`vocab.json`, `node styles/tools/vocab.mjs <reel-dir>`); Claude checks with `tools/reel_check.py`, the same
+     `reel/check.py` Hermes runs (names, refs, order, shot lengths, variety), at most 2 fix tries in the run.
+     Hermes checks again (a failure is a fix run) while the voice is recorded and aligned.
+  2. **reel critique** (`prompts/reel-critique.md`): review stills (540×960, no bloom or DOF) are committed with
+     the style's rubric (`styles/<style>/critique.md`) and what was said under each shot → `critique.json`.
+  3. **reel fix** (`prompts/reel-fix.md`), only on a "fix" verdict and a run left: `shots.json` again, the script
+     locked. A fix that fails the check falls back to the plan that passed.
+  Then the job renders in the window: 1080×1920 with `render.workers` browsers, the mix at -14 LUFS, QC, a cover
+  frame and the same delivery. Every run and step is timed in the report, with each run's tokens (your plan's
+  usage, no charge). A style whose page draws one fixed story (no `vocab.json`: ink-head today) is refused.
 
 ## Setup
 

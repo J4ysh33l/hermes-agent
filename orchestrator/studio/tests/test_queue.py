@@ -119,14 +119,19 @@ class Hub:
         http.on("POST", GH + "labels", http_error(422))  # it exists already
 
     def put(self, call) -> dict:
-        self.files[call.url.split("contents/")[1]] = base64.b64decode(call.json_body["content"]).decode()
+        raw = base64.b64decode(call.json_body["content"])
+        try:
+            self.files[call.url.split("contents/")[1]] = raw.decode()
+        except UnicodeDecodeError:  # images (stills, reference frames) stay bytes
+            self.files[call.url.split("contents/")[1]] = raw
         return {}
 
     def get(self, call) -> dict:
         path = call.url.split("contents/")[1]
         if path not in self.files:
             return http_error(404)(call)
-        return {"content": base64.b64encode(self.files[path].encode()).decode(), "sha": "s"}
+        data = self.files[path]
+        return {"content": base64.b64encode(data if isinstance(data, bytes) else data.encode()).decode(), "sha": "s"}
 
     def open(self, call) -> dict:
         number = len(self.issues) + 1

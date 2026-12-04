@@ -55,7 +55,8 @@ EFFECTS: dict[str, tuple[str, float, float]] = {
     "tick": ("sin(2*PI*2200*t)*exp(-90*t)*0.6", 0.06, 0.0),
 }
 # What each transition sounds like (none, cut and fade are quiet).
-ON_TRANSITION = {"push": "whoosh", "whip": "whoosh", "zoom": "whoosh", "flash": "hit", "burn": "riser"}
+ON_TRANSITION = {"push": "whoosh", "whip": "whoosh", "zoom": "whoosh", "flash": "hit", "burn": "riser", "iris": "whoosh",
+                 "clock": "riser", "blinds": "whoosh"}
 LEVEL = {"whoosh": -16.0, "hit": -14.0, "riser": -18.0, "pop": -18.0, "tick": -24.0}  # dB under full scale
 BED_UNDER = 20.0  # the music sits this many LU under the voice, before ducking (was a fixed -30 LUFS, tuned
 # for Kokoro near -18: under a -21 LUFS clone that left only 9 LU and the music swamped the words)

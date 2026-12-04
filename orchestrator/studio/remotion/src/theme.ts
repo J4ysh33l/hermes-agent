@@ -41,7 +41,7 @@ export interface Theme {
 export type Enter = "pop" | "rise" | "slide" | "drop" | "zoom" | "fade" | "mask";
 export type Exit = "lift" | "fade" | "whip" | "zoom" | "cut";
 export type Feel = "snappy" | "soft" | "bouncy" | "settle";
-export type Transition = "none" | "cut" | "fade" | "push" | "whip" | "zoom" | "flash" | "burn";
+export type Transition = "none" | "cut" | "fade" | "push" | "whip" | "zoom" | "flash" | "burn" | "iris" | "clock" | "blinds";
 
 export interface Motion {
   feel: Feel; // spring character for every entrance
@@ -63,6 +63,7 @@ export interface CaptionStyle {
   stroke: number; // px of outline
   fill: string; // words not being said
   outline: string; // outline and shadow colour
+  style: "hermes" | "tiktok"; // hermes: phrase pages, the said word pops; tiktok: @remotion/captions pages, template-tiktok look
 }
 
 export interface Profile {
@@ -81,7 +82,8 @@ export const DEFAULT_PROFILE: Profile = {
   },
   motion: {feel: "snappy", enter: "pop", exit: "lift", exit_frames: 5, punch: 0.08, drift: 0.04, step: 0,
     transition: "push", transition_frames: 8},
-  captions: {words: 3, size: 92, upper: true, font: "inter", stroke: 14, fill: "#f5f7fb", outline: "#000000"},
+  captions: {words: 3, size: 92, upper: true, font: "inter", stroke: 14, fill: "#f5f7fb", outline: "#000000",
+    style: "hermes"},
 };
 
 // Platform buttons and titles cover the top ~12% and bottom ~20% of a vertical video.

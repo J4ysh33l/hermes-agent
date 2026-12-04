@@ -1,0 +1,146 @@
+{
+ "move": [
+  "PUSH_IN",
+  "PULL_BACK",
+  "DRIFT",
+  "TRUCK_LEFT",
+  "TRUCK_RIGHT",
+  "ORBIT_LEFT",
+  "ORBIT_RIGHT",
+  "CRANE_UP",
+  "CRANE_DOWN",
+  "TILT_UP",
+  "TILT_DOWN",
+  "MACRO",
+  "TOP_DOWN",
+  "FOLLOW"
+ ],
+ "ease": [
+  "sine",
+  "linear",
+  "out",
+  "in"
+ ],
+ "grade": [
+  "daylight",
+  "lamp",
+  "dark",
+  "office",
+  "gloom",
+  "night"
+ ],
+ "world": [
+  "mine",
+  "office",
+  "room"
+ ],
+ "in": [
+  "cut",
+  "fade",
+  "whip",
+  "flash"
+ ],
+ "preset": [
+  "miner",
+  "digger",
+  "foreman",
+  "boss",
+  "tycoon",
+  "office",
+  "clerk",
+  "worker",
+  "gent"
+ ],
+ "costume": [
+  "overalls",
+  "vest",
+  "jacket",
+  "suit",
+  "office",
+  "shirt"
+ ],
+ "hat": [
+  "hardhat",
+  "cap",
+  "bowler",
+  "top",
+  "none"
+ ],
+ "face": [
+  "neutral",
+  "smile",
+  "smug",
+  "grin",
+  "shock",
+  "worried",
+  "sad",
+  "angry",
+  "sleepy",
+  "side"
+ ],
+ "pose": [
+  "idle",
+  "walk",
+  "run",
+  "panicRun",
+  "laugh",
+  "point",
+  "shock",
+  "flail",
+  "swing",
+  "wave",
+  "cheer",
+  "shrug",
+  "handsHips",
+  "think",
+  "phone",
+  "carry",
+  "slump",
+  "sit",
+  "type",
+  "feetUp"
+ ],
+ "head": [
+  "down",
+  "level",
+  "up"
+ ],
+ "prop": [
+  "cage",
+  "bird",
+  "pick",
+  "cart",
+  "phone",
+  "mug",
+  "briefcase",
+  "box",
+  "plant",
+  "photo",
+  "sign",
+  "desk",
+  "chair"
+ ],
+ "fx": [
+  "gas",
+  "speedLines"
+ ],
+ "sfx": [
+  "drone",
+  "whoosh",
+  "boom",
+  "thump",
+  "hit",
+  "trill",
+  "whip",
+  "sting",
+  "clang",
+  "rumble",
+  "roomtone"
+ ],
+ "bed": [
+  "drone",
+  "trill",
+  "rumble",
+  "roomtone"
+ ]
+}

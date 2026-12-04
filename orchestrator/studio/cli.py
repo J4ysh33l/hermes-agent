@@ -6,12 +6,14 @@
   python -m orchestrator.studio auth drive    (once: Google Drive for finished videos, drive.file scope)
   python -m orchestrator.studio wishes        (visuals the writer wanted but we cannot make yet, most wanted first)
   python -m orchestrator.studio video storyboard.json --out short.mp4 [--profile bold]   (storyboard.py: format)
+  python -m orchestrator.studio reel demo ink-head [--full]   (three.js reel styles: reel/__init__.py)
 or any ``/studio`` words (``python -m orchestrator.studio voices``)."""
 
 from __future__ import annotations
 
 import argparse
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 from orchestrator.brief.store import default_state_dir
@@ -168,11 +170,16 @@ def _clone(home: Path, args: list[str]) -> int:
     """clone [--hindi] <recording> ["its exact words"]: your OmniVoice voice file, once (voice.clone)."""
     lang = "hi" if args[:1] == ["--hindi"] else "en"
     args = args[1:] if lang == "hi" else args
+    named = ""
+    if args[:1] == ["--name"] and len(args) > 1:  # a separate voice file for one style's profile
+        named, args = args[1], args[2:]
     if not args:
-        print('usage: python -m orchestrator.studio clone [--hindi] <recording.wav|m4a|mp3> ["its exact words"]',
+        print('usage: python -m orchestrator.studio clone [--hindi] [--name <voice>] <recording.wav|m4a|mp3> ["its exact words"]',
               file=sys.stderr)
         return 2
     ctx = chat.Context(home)
+    if named:
+        ctx.settings = replace(ctx.settings, omni_voice=str(home / "studio/voices" / f"{Path(named).stem}.pt"))
     try:
         path, words, seconds = voice.clone(ctx.settings, home, Path(args[0]), " ".join(args[1:]), lang)
     except voice.VoiceError as exc:
@@ -183,7 +190,13 @@ def _clone(home: Path, args: list[str]) -> int:
     return 0
 
 
-COMMANDS = {"clone": _clone, "video": _video, "queue": _queue, "cover": _cover, "write": _write, "profile": _profile, "music": _music}
+def _reel(home: Path, args: list[str]) -> int:
+    """reel …: the three.js reel styles (reel/__init__.py); resolves its own home."""
+    from .reel.cli import main as reel_main
+    return reel_main(args)
+
+
+COMMANDS = {"clone": _clone, "reel": _reel, "video": _video, "queue": _queue, "cover": _cover, "write": _write, "profile": _profile, "music": _music}
 
 
 def main(argv: list[str] | None = None) -> int:

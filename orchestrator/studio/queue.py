@@ -43,12 +43,14 @@ from orchestrator.notes.errors import NotesError
 from orchestrator.notes.telegram import Telegram
 
 from . import audio, brief, cover, custom, direction, drive, handoff, profile, qc, research, rules, steps, storyboard, video, voice, writer
+from .reel import job as reel_job
+from .reel.paths import ReelError
 from .text import said_words, sentences
 
 PROXY_MB = 48  # Telegram bots may upload 50 MB
 STEP_ERRORS = (video.VideoError, cover.CoverError, qc.QcError, writer.WriterError, HandoffError, NotesError,
                drive.DriveError, audio.AudioError, storyboard.StoryboardError, profile.ProfileError,
-               voice.VoiceError, custom.CustomError, HttpError, OSError, ValueError)
+               voice.VoiceError, custom.CustomError, ReelError, subprocess.CalledProcessError, HttpError, OSError, ValueError)
 
 
 class QueueError(Exception):
@@ -62,6 +64,7 @@ class Tools:
     cover: Callable[..., Path] = cover.make
     qc: Callable[..., qc.Report] = qc.run
     verify: Callable[..., dict[str, str]] = custom.verify  # components: TypeScript and a test render
+    reel: reel_job.Local = field(default_factory=lambda: reel_job.Local())  # Path 2: voice, words, stills, render, mix (made late: reel.job may be half-loaded here)
 
 
 @dataclass
@@ -124,7 +127,12 @@ def add(ctx: Any, notes: str, who: str = "", seconds: float = 0) -> Job:
     if len(notes.split()) < 3:
         raise writer.WriterError("Give it something to work from: a topic with a few facts, or a draft script")
     look = profile.load(ctx.settings.profile, ctx.home)
-    how = route(ctx, who)
+    reel = look.section("render")
+    if reel["engine"] == "reel" and reel_job.usable(look):
+        raise QueueError(reel_job.usable(look))
+    # a reel style says how Claude writes it (render.claude_via: handoff, through your plan, by default)
+    how = "handoff" if reel["engine"] == "reel" and reel["claude_via"] in ("", "handoff") and who != "gemini" \
+        and handoff.repo(ctx.http, ctx.secrets, ctx.settings.handoff_repo).ready else route(ctx, who)
     folder = _new_folder(root(ctx.home), f"{datetime.now():%Y%m%d-%H%M%S}")
     with _for(folder.name):
         return _add(ctx, notes, how, seconds, look, folder)
@@ -149,6 +157,12 @@ def _add(ctx: Any, notes: str, how: str, seconds: float, look: profile.Profile, 
                        "writer": "claude (handoff)" if how == "handoff" else how, "stage": "script", "round": 0, "fixes": 0, "calls": 0, "wishes": [],
                        "state": "writing", "outputs": {}, "research": research.summary(found)})
     job.log(research.summary(found))
+    if look.section("render")["engine"] == "reel":  # Path 2: the style's three.js page (reel/job.py)
+        if how != "handoff":
+            raise writer.WriterError(f"{look.name} renders with the reel engine, written through the handoff repo "
+                                     "(studio.handoff_repo and GITHUB_HANDOFF_TOKEN: orchestrator/HANDOFF.md)")
+        reel_job.start(job, look, notes, _issuer(ctx, job))
+        return job
     if how == "handoff" and not found.facts and ctx.settings.research and research.by_claude(ctx.settings, how):
         _start(ctx, job, look, notes, with_research=True)  # a research subagent inside the writing run
         return job
@@ -221,6 +235,10 @@ def _issue(ctx: Any, job: Job, stage: str, send: Callable[[Handoff], int], round
     steps.mark(job.folder, stage, "asked", issue=number, round=round_, session=hand.session, fire_error=hand.fire_error,
                lane=hand.lane_used)
     return number
+
+
+def _issuer(ctx: Any, job: Job) -> Callable[[str, Callable[[Handoff], int], int], int]:
+    return lambda stage, send, round_: _issue(ctx, job, stage, send, round_)
 
 
 def _json(job: Job, name: str) -> Any:
@@ -394,6 +412,13 @@ STEPS: dict[str, Callable[[Writing], None]] = {"research": _got_research, "scrip
 
 def _collect(ctx: Any, job: Job, tools: Tools) -> bool:
     """One step of writing; False while Claude has not answered."""
+    if job.data.get("engine") == "reel":
+        if not _hand(ctx).answered(job.data["issue"]):
+            return False
+        steps.mark(job.folder, job.data["stage"], "answered", issue=job.data["issue"])
+        reel_job.STEPS[job.data["stage"]](ctx, job, _hand(ctx), profile.load(job.data["profile"], ctx.home),
+                                          _issuer(ctx, job), tools.reel)
+        return True
     w = _writing(ctx, tools, job)
     if job.data["stage"] == "verify":
         _verify(w)
@@ -441,6 +466,10 @@ def _clips(ctx: Any, job: Job, tools: Tools) -> dict[str, str]:
 
 
 def _render(ctx: Any, job: Job, tools: Tools) -> None:
+    if job.data.get("engine") == "reel":
+        job.data["outputs"] = reel_job.render(ctx, job, profile.load(job.data["profile"], ctx.home), tools.reel, tools.qc)
+        job.log(job.data["outputs"]["qc"].replace("\n", " · "), "rendered")
+        return
     board = _board(job, job.data["hook"])
     with steps.timed(job.folder, f"video (hook {job.data['hook']})", "voice + render"):
         made = tools.video(ctx.http, ctx.keys, ctx.settings, ctx.home, board, job.folder / "video.mp4", job.data["profile"])

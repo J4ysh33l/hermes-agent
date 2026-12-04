@@ -1,0 +1,48 @@
+{
+ "title": "The canary (kit demo)",
+ "voOffset": 0.3,
+ "tail": 0.3,
+ "world": "mine",
+ "cast": {
+  "hero": {"preset": "miner"},
+  "digger": {"preset": "digger", "face": "grin"},
+  "foreman": {"preset": "foreman", "face": "grin"}
+ },
+ "props": [{"type": "cart", "pos": "cart"}],
+ "emphasis": ["canary", "silent", "ran"],
+ "shots": [
+  {"name": "entrance: backlit walk-in, slow push", "cut": null, "in": "cut", "grade": "daylight", "move": "PUSH_IN",
+   "from": [0.55, 1.45, -7.4], "to": [0.55, 1.45, -6.9], "look": [-0.1, 1.25, -1.5], "fov": 46, "fovTo": 40,
+   "actors": {"hero": {"pos": "mouth", "to": [-0.15, 0, -14], "speed": 1.15, "face": "smile", "turn": 0.1,
+                       "hold": {"left": "cage", "right": "pick"}}}},
+  {"name": "two-shot: the miners laugh at the bird", "cut": {"line": "l2"}, "in": "fade", "move": "TRUCK_LEFT",
+   "from": [1.1, 1.55, -8.2], "to": [0.5, 1.55, -8.05], "look": [-0.05, 1.35, -12], "fov": 46,
+   "actors": {"digger": {"pos": [-0.6, 0, -12.1], "rot": 0.45, "pose": "laugh", "face": "grin"},
+              "foreman": {"pos": [0.55, 0, -11.9], "rot": -0.35, "pose": "laugh", "face": "grin",
+                          "then": [{"at": {"line": "l3"}, "pose": "point", "face": "smug"}]}}},
+  {"name": "macro: the canary in its cage (DOF)", "cut": {"line": "l4"}, "in": "whip", "move": "MACRO",
+   "from": [0.72, 1.67, -20.85], "to": [0.64, 1.67, -21.15], "look": [0.5, 1.63, -22], "fov": 38,
+   "props": [{"type": "cage", "pos": "hook", "chain": 0.7, "dieAt": {"line": "l4", "word": "silent", "offset": 0.25}}],
+   "actors": {"hero": {"pos": "face", "pose": "swing", "face": "smile", "hold": {"right": "pick"}}}},
+  {"name": "MCU: the hero's shock, then he runs at the camera", "cut": {"line": "l5"}, "in": "flash", "move": "DRIFT",
+   "from": [0.15, 1.35, -19.4], "look": [-0.45, 1.25, -23.2], "fov": 42, "punch": true, "shake": true,
+   "dof": {"range": 3.3}, "focus": {"actor": "hero"}, "fx": {"speedLines": {"line": "l5", "word": "ran"}},
+   "props": [{"type": "cage", "pos": "hook", "chain": 0.7, "dieAt": {"line": "l4", "word": "silent", "offset": 0.25}}],
+   "actors": {"hero": {"pos": [-0.45, 0, -23.2], "rot": 0.1, "pose": "shock", "face": "shock",
+                       "hold": {"right": {"type": "pick", "dropAt": {"line": "l5", "word": "dropped", "offset": 0.1}}},
+                       "then": [{"at": {"line": "l5", "word": "dropped", "offset": 0.1}, "pose": "flail"},
+                                {"at": {"line": "l5", "word": "ran"}, "pose": "panicRun", "to": [-1.2, 0, -9], "speed": 4.6}]}}},
+  {"name": "low crane-up: the gas creeps to the cage", "cut": {"line": "l6"}, "in": "fade", "move": "CRANE_UP",
+   "from": [1.0, 0.25, -16.8], "to": [0.7, 1.35, -16.4], "look": [0.2, 0.9, -23], "lookTo": [0.2, 1.5, -23], "fov": 48,
+   "props": [{"type": "cage", "pos": "hook", "chain": 0.7, "dieAt": {"line": "l4", "word": "silent", "offset": 0.25}}],
+   "fx": {"gas": {"from": -33, "speed": 3.6}}}
+ ],
+ "sfx": [
+  {"kind": "trill", "until": {"line": "l4", "word": "silent", "offset": 0.25}, "gain": 0.16},
+  {"kind": "whip", "at": {"line": "l4"}, "offset": -0.12, "gain": 0.9},
+  {"kind": "sting", "at": {"line": "l5"}},
+  {"kind": "clang", "at": {"line": "l5", "word": "dropped", "offset": 0.46}},
+  {"kind": "rumble", "at": {"line": "l6"}, "until": "end", "gain": 1.6},
+  {"kind": "roomtone", "until": "end", "gain": 0.12}
+ ]
+}

@@ -175,7 +175,20 @@ export type ExplainerScene = SceneBase & (
   | {type: "badge"; icon: string; text: string; badge: string}
 );
 
-export type Scene = ExplainerScene | MapScene | TitleScene | BulletsScene | CodeScene | StatScene | ImageScene | CompareScene | TerminalScene |
+export interface ChapterScene extends SceneBase { type: "chapter"; label: string; number: string; title: string; }
+export interface EndCardScene extends SceneBase { type: "endcard"; text: string; sub: string; handle: string; }
+export interface CountdownScene extends SceneBase { type: "countdown"; from: number; label: string; go: string; }
+export interface GlitchScene extends SceneBase { type: "glitch"; text: string; sub: string; }
+export interface TypewriterScene extends SceneBase { type: "typewriter"; title: string; text: string; }
+export interface HighlightScene extends SceneBase { type: "highlight"; text: string; }
+export interface RingScene extends SceneBase { type: "ring"; value: number; suffix: string; label: string; }
+export interface NotifyScene extends SceneBase { type: "notify"; items: {app: string; title: string; text: string; time: string}[]; }
+export interface StatsScene extends SceneBase { type: "stats"; title: string; stats: {value: string; label: string; delta: string}[]; highlight: number; }
+export interface SwapScene extends SceneBase { type: "swap"; from: string; to: string; label: string; }
+export type KineticScene = ChapterScene | EndCardScene | CountdownScene | GlitchScene | TypewriterScene | HighlightScene | RingScene |
+  NotifyScene | StatsScene | SwapScene;
+
+export type Scene = KineticScene | ExplainerScene | MapScene | TitleScene | BulletsScene | CodeScene | StatScene | ImageScene | CompareScene | TerminalScene |
   ChartScene | DiagramScene | QuoteScene | TimelineScene | ClippingScene | PostScene | MemeScene | BeforeAfterScene |
   LogoScene | CustomScene;
 

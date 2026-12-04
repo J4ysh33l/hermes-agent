@@ -45,6 +45,10 @@ if [ "${1:-}" = "--omnivoice" ] || [ "${OMNIVOICE:-0}" = 1 ]; then
     "$VENV/bin/python" -m pip install --quiet "torch==2.8.0" "torchaudio==2.8.0" \
         --index-url https://download.pytorch.org/whl/cpu
     "$VENV/bin/python" -m pip install --quiet "omnivoice==0.2.1" "faster-whisper==1.2.1"
+    # stable-ts: forced alignment of a reel's script to its voice (reel words). --no-deps: its openai-whisper
+    # dependency would pull triton (GPU only); it runs on the faster-whisper model above.
+    "$VENV/bin/python" -m pip install --quiet --no-deps "stable-ts==2.19.1" "openai-whisper==20250625"
+    "$VENV/bin/python" -m pip install --quiet "tiktoken==0.14.0" "more-itertools==11.2.1" "numba==0.68.1" "tqdm==4.70.1"
     if [ ! -f "$MODELS/omnivoice-bf16/model.safetensors" ]; then  # the half-size copy: ~1.9 GB peak instead of 2.9
         echo "{\"engine\": \"convert\", \"out\": \"$MODELS/omnivoice-bf16\"}" | \
             "$VENV/bin/python" -I "$(dirname "$0")/voice_worker.py"
@@ -63,6 +67,11 @@ PROJECT="$(cd "$(dirname "$0")" && pwd)/remotion"
 if command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]')" -ge 18 ]; then
     (cd "$PROJECT" && npm install --no-audit --no-fund --loglevel=error && npx remotion browser ensure)
     echo "ready   $PROJECT (Remotion $(node -p "require('$PROJECT/package.json').dependencies.remotion"))"
+    # three.js reel styles (styles/<style>/reel): three, playwright and the caption fonts, exact pins. Playwright's
+    # Chromium is the machine's own (PLAYWRIGHT_BROWSERS_PATH on cloud images; else `npx playwright install chromium`).
+    STYLES="$(cd "$(dirname "$0")" && pwd)/styles"
+    (cd "$STYLES" && npm install --no-audit --no-fund --loglevel=error)
+    echo "ready   $STYLES (three $(node -p "require('$STYLES/package.json').dependencies.three"), reels: python -m orchestrator.studio reel demo ink-head)"
 else
     echo "note    install Node 18+ and re-run for videos (sudo apt install nodejs npm, or nodesource)"
 fi

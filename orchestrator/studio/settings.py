@@ -102,7 +102,7 @@ class Settings:
     video_preset: str = "slow"  # x264: ultrafast … medium … slow … veryslow (slower = smaller file, same quality)
     video_jpeg_quality: int = 95  # frames as Chrome draws them, before encoding
     video_audio_bitrate: str = "320k"  # AAC
-    video_concurrency: int = 1  # frames drawn at once; each Chrome tab needs ~0.5–1 GB
+    video_concurrency: int = 2  # frames drawn at once; each Chrome tab needs ~0.5–1 GB (2: about half the time of 1)
     video_browser: str = ""  # Chrome headless shell to use; "" = the one Remotion downloaded (install.sh)
     text_models: tuple[ModelChoice, ...] = TEXT_MODELS  # small text jobs (Hinglish → Devanagari)
     script_models: tuple[ModelChoice, ...] = SCRIPT_MODELS  # notes → storyboard (writer.py); a stronger model writes better

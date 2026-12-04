@@ -42,6 +42,7 @@ voice:                      # this page's voice (overrides studio: in brief.yaml
   voice_hi: hm_omega
   speed: 1.15               # ~196 words a minute with directions (1.0 measured 167-170 on a 55 s short: too slow)
   pause: 0.10
+  omni_voice: ""            # a cloned voice file for this page (python -m orchestrator.studio clone --name x ...); "" = studio.omni_voice
 
 writing:                    # for script → storyboard
   format: explainer         # explainer | news | how-it-works | business-case | hindi-explainer
@@ -60,3 +61,12 @@ elements:                   # off | auto (only where it helps; never forced) | a
   broll: auto
   memes: off
   scenes: []                # [] = every scene type
+
+render:                     # which renderer makes the videos (Path 1 = remotion; the 3D styles = reel)
+  engine: remotion          # remotion | reel (styles/<profile>/reel, three.js)
+  claude_via: ""            # "" = studio.claude_via | handoff (your Claude plan) | api | auto
+  critique: ""              # reel: the stills critic's rubric (styles/<style>/critique.md)
+  references: []            # reel: 2-3 reference frames the critic compares against (styles/<style>/reference-images/)
+  dof: false                # reel: depth of field off unless a shot asks (CPU cost: ~50 ms a frame at 540x960)
+  preview: 540x960          # reel: stills and previews, post off; the full 1080x1920 only after the stills pass
+  workers: 4                # reel: browsers rendering at once (measured fastest on 4 cores)

@@ -27,7 +27,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from orchestrator.studio import cover, profile, settings, storyboard, text, video, voice
+from orchestrator.studio import cover, profile, rules, settings, storyboard, text, video, voice
 
 DEFAULT = profile.load("default", Path("/nowhere"))
 
@@ -110,6 +110,47 @@ class StoryboardTest(unittest.TestCase):
         self.refused({"scenes": [{"type": "timeline", "say": "x.", "events": [{"when": "1", "what": "a", "who": "b"},
                                                                              {"when": "2", "what": "c"}]}]},
                      "unknown key 'who'")
+
+    def test_the_kinetic_scenes_and_the_new_transitions_are_checked(self):
+        board = storyboard.parse({"scenes": [
+            {"type": "chapter", "say": "Part two.", "number": "2", "title": "The deal", "transition": "iris"},
+            {"type": "countdown", "say": "Three, two, one.", "from": 3, "go": "GO", "transition": "clock"},
+            {"type": "glitch", "say": "Error.", "text": "SYSTEM ERROR", "transition": "blinds"},
+            {"type": "typewriter", "say": "A note.", "text": "We know."},
+            {"type": "highlight", "say": "Money.", "text": "It was the *money*"},
+            {"type": "ring", "say": "Most.", "value": 73, "suffix": "%", "label": "late"},
+            {"type": "endcard", "say": "Bye.", "text": "Part 3 tomorrow", "handle": "@page"}]}, self.folder)
+        self.assertEqual([s.type for s in board.scenes][:3], ["chapter", "countdown", "glitch"])
+        self.assertEqual(board.scenes[1].fields["from"], 3)
+        self.assertEqual(board.scenes[0].fields["label"], "")  # drawn as "Part"
+        self.assertEqual([s.transition for s in board.scenes[:3]], ["iris", "clock", "blinds"])
+        self.refused({"scenes": [{"type": "countdown", "say": "x.", "from": 30}]}, "whole number from 1 to 10")
+        self.refused({"scenes": [{"type": "ring", "say": "x.", "value": 140, "label": "l"}]}, "0 to 100")
+        self.refused({"scenes": [{"type": "highlight", "say": "x.", "text": "no stars here"}]}, "star the words")
+        self.assertEqual(rules.look_of("glitch"), rules.look_of("title"))  # two text cards in a row read alike
+        self.assertEqual(rules.look_of("ring"), rules.look_of("stat"))
+
+    def test_the_clippkit_and_curvable_scenes_are_checked(self):
+        board = storyboard.parse({"scenes": [
+            {"type": "notify", "say": "Then the texts came.", "items": [{"app": "Bank", "title": "Payment declined"},
+                                                                        {"app": "Mum", "title": "Call me", "time": "2m"}]},
+            {"type": "stats", "say": "The numbers.", "stats": [{"value": "247", "label": "Videos", "delta": "+47%"},
+                                                               {"value": "8s", "label": "Render"}], "highlight": 1},
+            {"type": "swap", "say": "Cheap became free.", "from": "Cheap", "to": "Free"}]}, self.folder)
+        self.assertEqual([s.type for s in board.scenes], ["notify", "stats", "swap"])
+        self.assertEqual(board.scenes[0].fields["items"][0]["time"], "")  # drawn as "now"
+        self.assertEqual(board.scenes[1].fields["highlight"], 1)
+        self.refused({"scenes": [{"type": "stats", "say": "x.", "stats": [{"value": "lots", "label": "a"},
+                                                                          {"value": "2", "label": "b"}]}]}, "is a number")
+        self.refused({"scenes": [{"type": "stats", "say": "x.", "stats": [{"value": "1", "label": "a"}, {"value": "2", "label": "b"}],
+                                  "highlight": 2}]}, "past the last stat")
+        self.refused({"scenes": [{"type": "notify", "say": "x.", "items": []}]}, "")
+        self.refused({"scenes": [{"type": "swap", "say": "x.", "from": "Free", "to": "free"}]}, "must differ")
+        self.assertEqual(rules.look_of("swap"), rules.look_of("title"))
+        self.assertEqual(rules.look_of("stats"), rules.look_of("stat"))
+        notes = "We made 247 videos."
+        self.assertEqual(rules.evidence("s1", {"type": "stats", "stats": [{"value": "247", "label": "Videos"}]}, notes), [])
+        self.assertTrue(rules.evidence("s1", {"type": "stats", "stats": [{"value": "999", "label": "Videos"}]}, notes))
 
     def test_the_explainer_scenes_of_edit_work_in_a_faceless_short(self):
         board = storyboard.parse({"scenes": [
@@ -358,6 +399,9 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual(page.section("theme")["mono"], "jetbrains")  # from default
         self.assertEqual(video.voiced(settings.Settings(), page).speed, 1.1)  # the page's voice is used
         self.assertEqual(page.render_props()["captions"]["font"], "anton")
+        self.assertEqual(page.render_props()["captions"]["style"], "hermes")  # TikTok-style captions are opt-in
+        self.write("tiktok", "captions:\n  style: tiktok\n")
+        self.assertEqual(profile.load("tiktok", self.home).render_props()["captions"]["style"], "tiktok")
 
     def test_the_directors_theme_recolours_one_video_and_keeps_the_rest(self):
         board = storyboard.parse({"title": "T", "theme": {"bg": "#1a0b2e", "panel": "#2b1548", "text": "#fdf4ff",
@@ -397,8 +441,10 @@ class RenderTest(unittest.TestCase):
         s = settings.parse({"studio": {"video_crf": 16, "video_preset": "slower", "video_browser": "/x/chrome"}})
         args = video.render_args(s, Path("/job"), Path("/out.mp4"))
         for flag in ("--crf=16", "--x264-preset=slower", "--jpeg-quality=95", "--audio-bitrate=320k",
-                     "--pixel-format=yuv420p", "--concurrency=1", "--browser-executable=/x/chrome"):
+                     "--pixel-format=yuv420p", "--concurrency=2", "--browser-executable=/x/chrome"):
             self.assertIn(flag, args)
+        one = settings.parse({"studio": {"video_concurrency": 1}})  # a short host can still go back to one frame
+        self.assertIn("--concurrency=1", video.render_args(one, Path("/job"), Path("/out.mp4")))
 
     def test_unknown_preset_is_refused(self):
         with self.assertRaises(ValueError):

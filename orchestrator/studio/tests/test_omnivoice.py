@@ -74,5 +74,36 @@ class OmniVoice(unittest.TestCase):
         self.assertIsNone(worker._split(["Most aspirants.", "Something else entirely here."], heard[:2], audio))
 
 
+    def test_lines_spoken_before_come_from_the_cache(self):
+        import io, json as _json
+        import numpy as np
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        calls = []
+
+        def fake(job, line, state):
+            calls.append(line["text"])
+            return np.full(2400, 0.1, dtype="float32")  # 0.1 s
+
+        def run(texts):
+            job = {"engine": "fake", "out": str(tmp / "out.wav"), "cache": str(tmp / "cache"),
+                   "lines": [{"text": t, "voice": "v", "lang": "en-us", "speed": 1.0, "pause": 0.1} for t in texts]}
+            old_in, old_out, worker.ENGINES["fake"] = sys.stdin, sys.stdout, fake
+            sys.stdin, sys.stdout = io.StringIO(_json.dumps(job)), io.StringIO()
+            try:
+                worker.main()
+                return _json.loads(sys.stdout.getvalue().strip().splitlines()[-1])
+            finally:
+                sys.stdin, sys.stdout = old_in, old_out
+                del worker.ENGINES["fake"]
+
+        first = run(["One line.", "Two line.", "Three line."])
+        self.assertEqual(calls, ["One line.", "Two line.", "Three line."])
+        calls.clear()
+        again = run(["One line.", "Two changed.", "Three line."])
+        self.assertEqual(calls, ["Two changed."])  # only the edited line is spoken again
+        self.assertEqual(len(again["lines"]), 3)
+        self.assertAlmostEqual(first["seconds"], again["seconds"], places=2)
+
 if __name__ == "__main__":
     unittest.main()

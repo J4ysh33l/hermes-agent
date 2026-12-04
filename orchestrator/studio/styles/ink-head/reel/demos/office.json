@@ -1,0 +1,419 @@
+{
+ "title": "The empty room (Look B demo: every set, pose and prop outside the mine; cuts in seconds, no voice)",
+ "duration": 25,
+ "captions": false,
+ "worlds": {
+  "work": "office",
+  "room": "room"
+ },
+ "cast": {
+  "you": {
+   "preset": "office"
+  },
+  "boss": {
+   "preset": "boss",
+   "face": "grin"
+  },
+  "guy": {
+   "preset": "worker",
+   "hat": "none",
+   "hair": "short",
+   "face": "smile"
+  },
+  "a": {
+   "preset": "clerk"
+  },
+  "b": {
+   "preset": "office",
+   "shirt": "#f6e7c8",
+   "tie": "#2a5d4a"
+  },
+  "c": {
+   "preset": "gent"
+  }
+ },
+ "shots": [
+  {
+   "name": "wide: the office, boss walks you down the aisle",
+   "at": 0,
+   "world": "work",
+   "move": "CRANE_DOWN",
+   "in": "cut",
+   "from": [
+    3.2,
+    3.4,
+    3.0
+   ],
+   "look": [
+    0,
+    1.0,
+    -6
+   ],
+   "actors": {
+    "boss": {
+     "pos": [
+      0,
+      0,
+      1.5
+     ],
+     "to": [
+      0,
+      0,
+      -6
+     ],
+     "speed": 1.0,
+     "face": "grin"
+    },
+    "you": {
+     "pos": [
+      0.6,
+      0,
+      2.6
+     ],
+     "to": [
+      0.6,
+      0,
+      -5
+     ],
+     "speed": 1.0,
+     "face": "worried"
+    },
+    "a": {
+     "pos": "desk1",
+     "pose": "type"
+    },
+    "b": {
+     "pos": "desk4",
+     "pose": "type"
+    },
+    "c": {
+     "pos": "desk5",
+     "pose": "phone",
+     "hold": {
+      "right": "phone"
+     }
+    }
+   }
+  },
+  {
+   "name": "two-shot: the boss shows you the room",
+   "at": 2.5,
+   "world": "room",
+   "in": "fade",
+   "move": "TRUCK_RIGHT",
+   "from": [
+    1.4,
+    1.5,
+    1.6
+   ],
+   "look": [
+    0.6,
+    1.3,
+    -2.4
+   ],
+   "actors": {
+    "boss": {
+     "pos": [
+      1.4,
+      0,
+      -1.6
+     ],
+     "rot": -0.6,
+     "pose": "point",
+     "face": "grin"
+    },
+    "you": {
+     "pos": [
+      0.3,
+      0,
+      -1.4
+     ],
+     "rot": 0.4,
+     "pose": "shock",
+     "face": "shock"
+    }
+   }
+  },
+  {
+   "name": "the guy with his feet up, scrolling",
+   "at": 5,
+   "world": "room",
+   "in": "fade",
+   "move": "ORBIT_RIGHT",
+   "from": [
+    0.7,
+    1.45,
+    0.6
+   ],
+   "look": [
+    -1.7,
+    0.95,
+    -2.4
+   ],
+   "actors": {
+    "guy": {
+     "pos": "corner",
+     "pose": "feetUp",
+     "face": "sleepy",
+     "hold": {
+      "right": "phone"
+     }
+    }
+   }
+  },
+  {
+   "name": "you at the bare desk, the clock behind",
+   "at": 7.5,
+   "world": "room",
+   "in": "fade",
+   "move": "PUSH_IN",
+   "from": [
+    0.6,
+    1.45,
+    -1.3
+   ],
+   "look": [
+    0.6,
+    1.5,
+    -4.2
+   ],
+   "fov": 44,
+   "actors": {
+    "you": {
+     "pos": "chair",
+     "pose": "sit",
+     "face": "neutral",
+     "faceTo": "worried",
+     "faceAt": 0.6
+    }
+   }
+  },
+  {
+   "name": "macro: the clock ticks",
+   "at": 10,
+   "world": "room",
+   "in": "cut",
+   "move": "MACRO",
+   "from": [
+    0.6,
+    2.2,
+    -4.1
+   ],
+   "look": "clock",
+   "fov": 40
+  },
+  {
+   "name": "coworkers stare as you walk past",
+   "at": 12,
+   "world": "work",
+   "in": "whip",
+   "move": "FOLLOW",
+   "follow": "you",
+   "from": [
+    1.6,
+    1.5,
+    2.2
+   ],
+   "look": [
+    0,
+    1.3,
+    -1.0
+   ],
+   "actors": {
+    "you": {
+     "pos": [
+      0,
+      0,
+      -1
+     ],
+     "to": [
+      0,
+      0,
+      -9
+     ],
+     "speed": 0.9,
+     "face": "worried"
+    },
+    "a": {
+     "pos": "desk1",
+     "pose": "sit",
+     "face": "side",
+     "turn": -0.6
+    },
+    "b": {
+     "pos": "desk3",
+     "pose": "sit",
+     "face": "side",
+     "turn": 0.6
+    },
+    "c": {
+     "pos": "desk5",
+     "pose": "sit",
+     "face": "side",
+     "turn": -0.5
+    }
+   }
+  },
+  {
+   "name": "your old desk: someone else's family photo",
+   "at": 14.5,
+   "world": "work",
+   "in": "fade",
+   "move": "PUSH_IN",
+   "from": [
+    -1.4,
+    1.35,
+    -0.9
+   ],
+   "look": [
+    -2.2,
+    0.85,
+    -2.7
+   ],
+   "fov": 42,
+   "props": [
+    {
+     "type": "photo",
+     "pos": {
+      "anchor": "desk1",
+      "offset": [
+       0.2,
+       0.77,
+       -0.75
+      ]
+     },
+     "rot": 0.4
+    },
+    {
+     "type": "mug",
+     "pos": {
+      "anchor": "desk1",
+      "offset": [
+       -0.35,
+       0.77,
+       -0.6
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "name": "the boss pops his head in, big smile",
+   "at": 17,
+   "world": "room",
+   "in": "fade",
+   "move": "PUSH_IN",
+   "punch": true,
+   "from": [
+    0.3,
+    1.6,
+    -1.6
+   ],
+   "look": [
+    1.8,
+    1.6,
+    -1.2
+   ],
+   "fov": 42,
+   "actors": {
+    "boss": {
+     "pos": [
+      1.9,
+      0,
+      -1.2
+     ],
+     "rot": -1.57,
+     "pose": "wave",
+     "face": "grin"
+    }
+   }
+  },
+  {
+   "name": "feet up, side by side",
+   "at": 19.5,
+   "world": "room",
+   "in": "fade",
+   "move": "PULL_BACK",
+   "grade": "office",
+   "from": [
+    1.1,
+    1.5,
+    1.4
+   ],
+   "look": [
+    -1.5,
+    0.9,
+    -2.1
+   ],
+   "actors": {
+    "guy": {
+     "pos": "corner",
+     "pose": "feetUp",
+     "face": "smile"
+    },
+    "you": {
+     "pos": [
+      -1.95,
+      0,
+      -1.5
+     ],
+     "rot": 1.57,
+     "pose": "feetUp",
+     "face": "smile"
+    }
+   },
+   "props": [
+    {
+     "type": "chair",
+     "pos": [
+      -1.95,
+      0,
+      -1.5
+     ],
+     "rot": 1.57
+    },
+    {
+     "type": "box",
+     "pos": [
+      -1.15,
+      0.21,
+      -1.5
+     ]
+    }
+   ]
+  },
+  {
+   "name": "bird's-eye: the office, one desk empty",
+   "at": 22,
+   "world": "work",
+   "in": "fade",
+   "move": "TOP_DOWN",
+   "grade": "night",
+   "from": [
+    0.3,
+    15,
+    -4.2
+   ],
+   "look": [
+    0,
+    0,
+    -5.6
+   ],
+   "fov": 58,
+   "actors": {
+    "a": {
+     "pos": "desk1",
+     "pose": "slump"
+    },
+    "b": {
+     "pos": "desk3",
+     "pose": "type"
+    },
+    "c": {
+     "pos": "desk6",
+     "pose": "think"
+    }
+   }
+  }
+ ]
+}

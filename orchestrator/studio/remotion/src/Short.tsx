@@ -22,6 +22,7 @@ import {Terminal} from "./scenes/Terminal";
 import {Timeline} from "./scenes/Timeline";
 import {Title} from "./scenes/Title";
 import {Explainer} from "./scenes/Explainer";
+import {Chapter, Countdown, EndCard, Glitch, Highlight, Notify, Ring, Stats, Swap, Typewriter} from "./scenes/Kinetic";
 import {Motion, ProfileProvider, Theme, useProfile, useTheme} from "./theme";
 import type {CustomScene, Scene, ShortProps} from "./types";
 
@@ -55,6 +56,18 @@ export const SCENES: Record<Scene["type"], {view: SceneView; fullBleed: boolean}
   bars: {view: Explainer as SceneView, fullBleed: false},
   balance: {view: Explainer as SceneView, fullBleed: false},
   badge: {view: Explainer as SceneView, fullBleed: false},
+  // from reactvideoeditor's remotion-templates (scenes/Kinetic.tsx)
+  chapter: {view: Chapter as SceneView, fullBleed: false},
+  endcard: {view: EndCard as SceneView, fullBleed: false},
+  countdown: {view: Countdown as SceneView, fullBleed: false},
+  glitch: {view: Glitch as SceneView, fullBleed: false},
+  typewriter: {view: Typewriter as SceneView, fullBleed: false},
+  highlight: {view: Highlight as SceneView, fullBleed: false},
+  ring: {view: Ring as SceneView, fullBleed: false},
+  // from clippkit (toast-card) and Curvable motion (stats-grid, text-swap)
+  notify: {view: Notify as SceneView, fullBleed: false},
+  stats: {view: Stats as SceneView, fullBleed: false},
+  swap: {view: Swap as SceneView, fullBleed: false},
 };
 
 // The component registered for this custom scene by the job's entry file.

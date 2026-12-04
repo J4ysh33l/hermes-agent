@@ -9,6 +9,9 @@ from the one it ``extends`` (``default`` unless named), so a page can be three l
 - ``writing`` and ``elements`` are for the script → storyboard step: format, hooks, humour, words to avoid,
   example scripts; and whether music, sound effects, b-roll and memes are off, allowed when they help
   (``auto``) or always used.
+- ``render`` picks the renderer: ``remotion`` (Path 1, the default) or ``reel`` (the page's three.js style in
+  ``styles/<name>/reel``), how Claude is reached for it (``claude_via``, "" = studio.claude_via), the critic's
+  rubric and reference frames, and the reel's render settings (DOF default, preview size, workers).
 """
 
 from __future__ import annotations
@@ -92,14 +95,18 @@ SCHEMA: dict[str, dict[str, Callable[[str, Any], Any]]] = {
                "step": _choice(0, 12, 15),
                "transition": _choice(*TRANSITIONS), "transition_frames": _number(3, 20)},
     "captions": {"words": _number(1, 6), "size": _number(48, 140), "upper": _flag, "font": FONT,
-                 "stroke": _number(0, 24), "fill": _colour, "outline": _colour},
+                 "stroke": _number(0, 24), "fill": _colour, "outline": _colour, "style": _choice("hermes", "tiktok")},
     "voice": {"engine": _choice("kokoro", "edge", "omnivoice"), "voice_en": _text, "voice_hi": _text,
-              "speed": _number(0.5, 2.0), "pause": _number(0, 1.0)},
+              "speed": _number(0.5, 2.0), "pause": _number(0, 1.0), "omni_voice": _text},
     "writing": {"format": _choice("explainer", "news", "how-it-works", "business-case", "hindi-explainer"),
                 "language": _choice("en", "hi", "hinglish"), "hooks": _texts, "humour": _text, "tone": _text,
                 "avoid": _texts, "examples": _texts, "seconds": _number(10, 180)},
     "elements": {"music": USE, "music_query": _text, "sfx": USE, "broll": USE, "memes": USE,
                  "scenes": _texts},
+    # which renderer makes this page's videos, and the three.js reel's own settings (Path 1 ignores the rest)
+    "render": {"engine": _choice("remotion", "reel"), "claude_via": _choice("", "handoff", "api", "auto"),
+               "critique": _text, "references": _texts, "dof": _flag, "preview": _choice("540x960"),
+               "workers": _number(1, 8)},
 }
 RENDERED = ("theme", "motion", "captions")
 
@@ -169,11 +176,15 @@ def _raw(name: str, home: Path, depth: int = 0) -> dict[str, Any]:
     return merged
 
 
+# opt-in keys that no profile file has to set (the profiles stay as they were): their value when absent
+OPTIONAL: dict[str, dict[str, Any]] = {"captions": {"style": "hermes"}}
+
+
 def load(name: str, home: Path) -> Profile:
     raw = _raw(name, home)
     sections = {}
     for key, fields in SCHEMA.items():
-        given = raw[key]
+        given = {**OPTIONAL.get(key, {}), **raw[key]}
         unknown = set(given) - set(fields)
         if unknown:
             raise ProfileError(f"profile {name}: unknown key {key}.{min(unknown)}")
