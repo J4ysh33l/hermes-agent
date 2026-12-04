@@ -33,6 +33,13 @@ script, storyboard or shots yourself: the real pipeline must run (the writer and
 critic, the fix run, custom sets, the per-issue token report).
 - One job per format: `python -m orchestrator.studio queue add "<topic and facts, with sources>" --profile <p>` with
   `default` (2D original, Remotion), `ink-head` (stick figure) or `roblox-cinematic` (Roblox); `--seconds` for a length.
+- Give each job the same facts, never a script: each profile writes its own, by its own kit (hook, beats, narrator,
+  humour, sound, length), so the three videos must differ in words as much as in look. The kits: default = PLAYBOOK.md
+  (Fireship-style hook in 3 s, ~196 wpm, a dry joke every 2-3 sentences, whoosh/pop/riser/impact, a ducked bed);
+  ink-head = styles/ink-head/ink-head.prompt.md §1 and §6 (absurd cold-open action, "You see,", a quoted insult, time
+  skips, flat catastrophe, the mechanism last, a button line, nobody named, dry and wry, almost no music, sparse
+  cartoony SFX); roblox-cinematic = its prompt.md §2.7 and §3 ("In this town…" rule of the world, first-person
+  narrator at the bottom of it, "But one day…", a twist, a deadpan closing joke, a quiet cinematic bed).
 - Hermes opens a handoff issue and fires the Claude routine itself (the Fire URL: `CLAUDE_ROUTINE_URL` /
   `CLAUDE_ROUTINE_TOKEN` from the environment's variables), so keep the tokens in the shell for this (unlike run_checks).
 - Then `python -m orchestrator.studio queue run --now` in the background, again after each run hands in, until every job

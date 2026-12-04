@@ -144,7 +144,8 @@ def shots_prompt(look: Any, notes: str, seconds: float, job: str, home: Path | N
     return brief._fill("reel-shots", job=job, style=look.name, seconds=round(secs), words=target,
                        low=round(target * 0.85), high=round(target * 1.1), tone=w["tone"], humour=w["humour"] or "none",
                        language=brief.LANGUAGES[w["language"]], vocab=vocab_text(look.name), notes=notes.strip(),
-                       saved=saved_text(home, look.name, job), recent=recent_sets(home, look.name), hand_in=_hand_in(job))
+                       hooks=", ".join(w.get("hooks") or []) or "the bible's", saved=saved_text(home, look.name, job),
+                       recent=recent_sets(home, look.name), hand_in=_hand_in(job))
 
 
 def critique_prompt(look: Any, job: str, said: list[dict], measured: list[dict] | None = None,

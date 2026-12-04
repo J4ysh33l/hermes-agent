@@ -13,9 +13,13 @@ from your shots.json, so a shot the engine cannot build does not exist. Read the
 
 ## The script (studio/$job/script.json)
 `{"title": "…", "lines": [{"id": "l1", "text": "…"}, …]}`: one sentence per line, ids l1, l2, … About $words
-spoken words ($low–$high) for $seconds s. Tone: $tone. Humour: $humour. Language: $language.
-The first line is the hook: the claim or the strange thing, no intro. The last line lands and stops: no sign-off,
-no call to action. Facts only from the notes. Write for a text-to-speech voice: numbers as words when they are
+spoken words ($low–$high) for $seconds s. Language: $language.
+**Write it by the style bible's script formula** (style.md: its hook, its beats in order, its narrator, its humour,
+its last line). Each style has its own voice: never write a neutral script and dress it in the style. For this
+style: tone: $tone. Humour: $humour. Hook families, in order of preference: $hooks (the bible's own hook rule comes
+first). Where this prompt and the bible differ, the bible wins. Shorter than the bible's usual length: keep its
+beats in order and shorten each one; don't drop the hook, the turn or the last line. No intro, no sign-off, no call
+to action. Facts only from the notes. Write for a text-to-speech voice: numbers as words when they are
 spoken ("three hundred"), no abbreviations, no emoji, no brackets.
 
 ## The shots (studio/$job/shots.json)
@@ -26,7 +30,8 @@ spoken ("three hundred"), no abbreviations, no emoji, no brackets.
   on more than half the shots).
 - Only names from the library: the vocabulary below is generated from the engine's code, and anything else fails
   the check. Define every world, cast member, giant and vehicle at the top level before a shot uses it.
-- Sounds: top-level `"sfx"` with refs into the script, as in the example (beds take `"until"`, one-shots don't).
+- Sounds: top-level `"sfx"` with refs into the script, as in the example (beds take `"until"`, one-shots don't),
+  by the style bible's sound section: its density, which hit goes on which kind of moment, and a bed or none.
 - Captions are drawn by the engine from the voice; `"emphasis"` lists the few words shown in red.
 - Keep `"dof"` off unless a close-up needs it (it doubles that shot's render time).
 - Angles (the style bible's rules): every wide shot shows the horizon; aerials are 3/4 views, never straight
