@@ -96,6 +96,52 @@ class SettingsTest(unittest.TestCase):
         self.assertIn("usage_hook.py", settings["hooks"]["Stop"][0]["hooks"][0]["command"])
 
 
+class GitFallbackTest(unittest.TestCase):
+    """A network that refuses file writes through the API and says to `git push` (a cloud session's proxy): the
+    files go through a local clone of the handoff repo, then the issue opens as usual."""
+
+    def test_refused_writes_are_committed_and_pushed_through_the_clone(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        run = lambda *a, cwd=tmp: subprocess.run(a, cwd=cwd, check=True, capture_output=True)
+        run("git", "init", "-q", "--bare", "-b", "main", str(tmp / "remote.git"))
+        run("git", "clone", "-q", str(tmp / "remote.git"), str(tmp / "hand"))
+        for k, v in (("user.email", "t@t"), ("user.name", "t")):
+            run("git", "-C", str(tmp / "hand"), "config", k, v)
+        run("git", "-C", str(tmp / "hand"), "commit", "-q", "--allow-empty", "-m", "start")
+        run("git", "-C", str(tmp / "hand"), "push", "-q", "origin", "main")
+        run("git", "-C", str(tmp / "hand"), "branch", "-q", "--set-upstream-to=origin/main")
+        run("git", "-C", str(tmp / "hand"), "remote", "set-url", "--push", "origin", str(tmp / "remote.git"))
+        # the clone's fetch URL names the repo the way GitHub would
+        run("git", "-C", str(tmp / "hand"), "config", "remote.origin.url", str(tmp / "remote.git") + "#me/hand")
+        (tmp / ".env").write_text("GITHUB_HANDOFF_TOKEN=g\n", encoding="utf-8")
+        http = FakeHttp()
+        http.on("GET", GH + "contents/", http_error(404))
+        http.on("PUT", GH + "contents/", http_error(403, "Write access ... commit and `git push` instead"))
+        http.on("POST", GH + "labels", {})
+        http.on("POST", GH + "issues", {"number": 9})
+        h = Handoff(http, Secrets(tmp / ".env", tmp / "tokens", environ={}), "me/hand")
+        old = os.environ.get("HERMES_HANDOFF_CLONE")
+        os.environ["HERMES_HANDOFF_CLONE"] = str(tmp / "hand")
+        self.addCleanup(lambda: os.environ.pop("HERMES_HANDOFF_CLONE") if old is None else os.environ.update(HERMES_HANDOFF_CLONE=old))
+        self.assertEqual(h.send({"studio/1/notes.md": "facts"}, "studio 1: script", "body"), 9)
+        pushed = subprocess.run(["git", "--git-dir", str(tmp / "remote.git"), "show", "main:studio/1/notes.md"],
+                                capture_output=True, text=True).stdout
+        self.assertEqual(pushed, "facts")
+        self.assertEqual(sum(c.method == "PUT" for c in http.calls), 1)  # one refusal, then git only
+
+    def test_other_refusals_still_fail(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        (tmp / ".env").write_text("GITHUB_HANDOFF_TOKEN=g\n", encoding="utf-8")
+        http = FakeHttp()
+        http.on("GET", GH + "contents/", http_error(404))
+        http.on("PUT", GH + "contents/", http_error(403, "Resource not accessible by integration"))
+        h = Handoff(http, Secrets(tmp / ".env", tmp / "tokens", environ={}), "me/hand")
+        with self.assertRaises(Exception):
+            h.send({}, "studio 1: script", "body")
+
+
 if __name__ == "__main__":
     unittest.main()
 
