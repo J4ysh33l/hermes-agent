@@ -2,7 +2,7 @@
   python -m orchestrator.studio voice "text" --out speech.wav
   python -m orchestrator.studio write "notes or a draft script" --out sb.json [--notes notes.txt] [--profile bold] [--seconds 45] [--gemini]
   python -m orchestrator.studio cover storyboard.json --out cover.png [--scene 1] [--words "2-5 big words"] [--profile bold]
-  python -m orchestrator.studio queue run [--now] [--notify] | add "notes" [--gemini] | pick <id> <n> | list
+  python -m orchestrator.studio queue run [--now] [--notify] | add "notes" [--gemini] [--profile P] [--seconds S] | pick <id> <n> | list
   python -m orchestrator.studio auth drive    (once: Google Drive for finished videos, drive.file scope)
   python -m orchestrator.studio wishes        (visuals the writer wanted but we cannot make yet, most wanted first)
   python -m orchestrator.studio video storyboard.json --out short.mp4 [--profile bold]   (storyboard.py: format)
@@ -106,6 +106,8 @@ def _queue(home: Path, words: list[str]) -> int:
     parser.add_argument("--now", action="store_true", help="run: render now, outside studio.render_window")
     parser.add_argument("--notify", action="store_true", help="run: send what happened to Telegram too")
     parser.add_argument("--gemini", action="store_true", help="add: write with Gemini")
+    parser.add_argument("--profile", default="", help="add: the page profile for this job (default studio.profile)")
+    parser.add_argument("--seconds", type=float, default=0, help="add: the length (default the profile's)")
     args = parser.parse_args(words)
     ctx = chat.Context(home)
     try:
@@ -121,7 +123,7 @@ def _queue(home: Path, words: list[str]) -> int:
 
 
 def _added(ctx: chat.Context, args: argparse.Namespace) -> str:
-    job = queue.add(ctx, " ".join(args.rest), "gemini" if args.gemini else "")
+    job = queue.add(ctx, " ".join(args.rest), "gemini" if args.gemini else "", args.seconds, args.profile)
     return f"Queued {job.id} ({job.state}): {job.data.get('title', 'Claude is writing it')}"
 
 

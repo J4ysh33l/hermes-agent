@@ -257,5 +257,21 @@ function smallRoom(scene) {
   };
 }
 
+// Look B lighting for any set (custom sets use it): a hemisphere fill and one hard key light with shadows; returns the
+// grades every Look B set answers to (office: bright, gloom: grey-green, night: blue and dim, daylight: warm).
+function lights(scene, group, { key = [-5, 9, 4], target = [0, 0, -3], extent = 10, fog = 0xc9d6e2 } = {}) {
+  group.add(new THREE.HemisphereLight(0xeef4ff, 0x8090a0, 1.5));
+  const k = keyLight(group, key, target, 0xfff4e0, 2.4, extent);
+  const set = (i, c, f) => { k.intensity = i; k.color.setHex(c); fogTo(scene, f); };
+  return {
+    office: () => set(2.4, 0xfff4e0, [fog, 30, 90]),
+    daylight: () => set(2.8, 0xffe8c0, [0xd8e6f0, 30, 90]),
+    gloom: () => set(1.2, 0xcfe0c8, [0x8c9a8a, 12, 40]),
+    night: () => set(0.8, 0x9fb4ff, [0x1c2238, 10, 40]),
+  };
+}
+
 export const WORLDS = { mine, office, room: smallRoom };
+// what a custom set's build(kit, o) gets besides THREE (tools/custom.js; README "Custom sets and props")
+export const SET_KIT = { room, tiles, bricks, keyLight, lights, fogTo, desk, chair };
 export const GRADES = ["daylight", "lamp", "dark", "office", "gloom", "night"];

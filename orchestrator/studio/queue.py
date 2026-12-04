@@ -123,10 +123,11 @@ def route(ctx: Any, who: str = "") -> str:
                              "GITHUB_HANDOFF_TOKEN: orchestrator/HANDOFF.md). Or: /studio make gemini <notes>")
 
 
-def add(ctx: Any, notes: str, who: str = "", seconds: float = 0) -> Job:
+def add(ctx: Any, notes: str, who: str = "", seconds: float = 0, look_name: str = "") -> Job:
+    """A new job from notes; ``look_name``: a page profile for this job only (default studio.profile)."""
     if len(notes.split()) < 3:
         raise writer.WriterError("Give it something to work from: a topic with a few facts, or a draft script")
-    look = profile.load(ctx.settings.profile, ctx.home)
+    look = profile.load(look_name or ctx.settings.profile, ctx.home)
     reel = look.section("render")
     if reel["engine"] == "reel" and reel_job.usable(look):
         raise QueueError(reel_job.usable(look))
@@ -161,7 +162,7 @@ def _add(ctx: Any, notes: str, how: str, seconds: float, look: profile.Profile, 
         if how != "handoff":
             raise writer.WriterError(f"{look.name} renders with the reel engine, written through the handoff repo "
                                      "(studio.handoff_repo and GITHUB_HANDOFF_TOKEN: orchestrator/HANDOFF.md)")
-        reel_job.start(job, look, notes, _issuer(ctx, job))
+        reel_job.start(job, look, notes, _issuer(ctx, job), ctx.home)
         return job
     if how == "handoff" and not found.facts and ctx.settings.research and research.by_claude(ctx.settings, how):
         _start(ctx, job, look, notes, with_research=True)  # a research subagent inside the writing run

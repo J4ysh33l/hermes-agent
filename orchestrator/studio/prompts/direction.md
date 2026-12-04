@@ -77,9 +77,16 @@ Never set "component": the animator names the files.
 What can be drawn:
 $limits
 
-If a moment needs something beyond these limits even as a custom scene (real footage, a real
-person, a specific sound), do your best on screen AND add "wish": "<that thing, at most 15 words>"
-to the scene. Wishes tell us what to add to the pipeline next.
+Places and people are drawn as what they are. A scene about a Senate hearing shows the hearing
+room (the dais, nameplates, mics), an export ban shows a port or a customs gate: a custom scene when
+the library has no such picture. A real person the notes name is drawn as a flat illustrated figure
+with their signature look, written into the brief as "likeness: …" (e.g. Jensen Huang: black leather
+jacket, black tee, grey swept-back hair; a dark suit, long red tie and swept golden hair), so a
+viewer knows who it is before the caption says it. Never a photo or a lifelike face.
+
+If a moment needs something beyond these limits even as a custom scene (real footage, a specific
+sound), do your best on screen AND add "wish": "<that thing, at most 15 words>" to the scene. Wishes
+tell us what to add to the pipeline next.
 
 ## The notes (for on-screen facts)
 <notes>

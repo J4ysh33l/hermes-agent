@@ -26,6 +26,9 @@ import { WORLDS } from "./lib/world/index.js";
 import { refTime } from "../../tools/timing.js";
 import { heads } from "../../tools/probe.js";
 import { cues, mouthAt } from "../../tools/lips.js";
+import { customOf, guarded, anyAnchor, seeded, canvasOf } from "../../tools/custom.js";
+import * as CORE from "./lib/core.js";
+import { landscape } from "./lib/world/landscape.js";
 
 const DOC = window.__SHOTS || { shots: [] };
 const FPS = 30, VO_OFFSET = DOC.voOffset ?? 0.4, TAIL = 1.1;
@@ -37,13 +40,40 @@ const ctx2d = out.getContext("2d");
 const sky = createSky(engine);
 const C = { engine, scene, sky, camera };
 
+// ---------- custom worlds and props (README "Custom sets and props"): shots.json's "custom" modules ----------
+// the kit a custom build(kit, o) gets: THREE, the core (Kit, materials M/solid/mat/texMat, signTex, makeRng, …), the
+// library's props and buildings (each fn(kit, {x, z, ry, …})), the landscape, the sky/engine context; never document/window
+const KIT = { ...CORE, C, scene, PROPS, BUILDINGS, landscape, rand: seeded, canvas: (w, h, draw, rep) => canvasOf(THREE, w, h, draw, rep) };
+const ALL_WORLDS = { ...WORLDS }, CUSTOM_PROPS = {};
+for (const [name, c] of customOf(DOC, "world")) {
+  const fb = WORLDS[c.fallback] ? c.fallback : "plaza";
+  ALL_WORLDS[name] = guarded(name, "world", (build, ctx, o) => {
+    const group = new THREE.Group(), got = build({ ...KIT, group }, o) || {};
+    const g = got.group ?? group;
+    if (!g?.isObject3D) throw new Error("build() must return {group, anchors}");
+    const anchors = Object.fromEntries(Object.entries(got.anchors || {}).map(([k, a]) => [k, V3(Array.isArray(a) ? a : a.pos)]));
+    if (!Object.keys(anchors).length) throw new Error("the world has no anchors");
+    if (!g.parent) scene.add(g);
+    return { heightAt: () => 0, haze: 0.0004, bloom: 0.2, update() {}, ...got, group: g, anchors };
+  }, (ctx, o) => anyAnchor(WORLDS[fb](ctx, o)));
+}
+for (const [name, c] of customOf(DOC, "prop")) {
+  CUSTOM_PROPS[name] = guarded(name, "prop", (build, k, p) => {
+    const o = build(KIT, p);
+    if (!o?.isObject3D) throw new Error("build() must return an Object3D");
+    o.position.set(p.x || 0, p.y || 0, p.z || 0); o.rotation.y = p.ry || 0; if (p.s) o.scale.setScalar(p.s);
+    o.traverse((x) => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; } });
+    return o;
+  }, (k, p) => { const f = PROPS[c.fallback] || BUILDINGS[c.fallback]; if (f) f(k, p); return null; });
+}
+
 // ---------- worlds ----------
 const worldSpecs = DOC.worlds || { main: DOC.world || "stiltTown" };
 const worlds = {};
 for (const [name, spec] of Object.entries(worldSpecs)) {
   const o = typeof spec === "string" ? { type: spec } : spec;
-  if (!WORLDS[o.type]) throw new Error(`unknown world type "${o.type}" (have ${Object.keys(WORLDS).join(", ")})`);
-  worlds[name] = WORLDS[o.type](C, o);
+  if (!ALL_WORLDS[o.type]) throw new Error(`unknown world type "${o.type}" (have ${Object.keys(ALL_WORLDS).join(", ")})`);
+  worlds[name] = ALL_WORLDS[o.type](C, o);
   worlds[name].group.visible = false;
 }
 const defaultWorld = Object.keys(worlds)[0];
@@ -61,9 +91,14 @@ for (const [name, spec] of Object.entries(DOC.giants || {})) giants[name] = { sp
 const vehicles = {};
 for (const [name, spec] of Object.entries(DOC.vehicles || {})) { const v = VEHICLES[spec.type](spec); v.position.set(...(spec.pos || [0, 0, 0])); v.rotation.y = spec.rot || 0; scene.add(v); vehicles[name] = { spec, v }; }
 function buildProps(list) {
-  const k = new Kit({ chunk: 120 });
-  for (const p of list) { if (PROPS[p.type]) PROPS[p.type](k, p); else if (BUILDINGS[p.type]) BUILDINGS[p.type](k, p); else throw new Error(`unknown prop "${p.type}"`); }
-  return k.build(scene);
+  const k = new Kit({ chunk: 120 }), extra = [];
+  for (const p of list) {
+    if (CUSTOM_PROPS[p.type]) { const o = CUSTOM_PROPS[p.type](k, p); if (o) extra.push(o); }
+    else if (PROPS[p.type]) PROPS[p.type](k, p); else if (BUILDINGS[p.type]) BUILDINGS[p.type](k, p); else throw new Error(`unknown prop "${p.type}"`);
+  }
+  const g = k.build(scene);
+  for (const o of extra) g.add(o);
+  return g;
 }
 if (DOC.props?.length) buildProps(DOC.props);
 let SHOTS = [], LIPS = [];

@@ -27,6 +27,17 @@ in `/opt/hermes-setup`. At the start of a studio session:
 - Tokens come from the environment's variables (`GITHUB_HANDOFF_TOKEN`, `CLAUDE_ROUTINE_URL`,
   `CLAUDE_ROUTINE_TOKEN`); nothing to set up by hand.
 
+## Demo videos
+When the user asks for a demo (a video in one or more formats), make it through the studio queue, never by writing the
+script, storyboard or shots yourself: the real pipeline must run (the writer and director prompts, the checks, the
+critic, the fix run, custom sets, the per-issue token report).
+- One job per format: `python -m orchestrator.studio queue add "<topic and facts, with sources>" --profile <p>` with
+  `default` (2D original, Remotion), `ink-head` (stick figure) or `roblox-cinematic` (Roblox); `--seconds` for a length.
+- Hermes opens a handoff issue and fires the Claude routine itself (the Fire URL: `CLAUDE_ROUTINE_URL` /
+  `CLAUDE_ROUTINE_TOKEN` from the environment's variables), so keep the tokens in the shell for this (unlike run_checks).
+- Then `python -m orchestrator.studio queue run --now` in the background, again after each run hands in, until every job
+  is delivered; send the user the videos and each job's report.md (timings and tokens per step).
+
 ## HR offer letters and certificates in a cloud session
 
 When the user sends offer details ("send them internship offer letters…"), use the `/hr offer` code,

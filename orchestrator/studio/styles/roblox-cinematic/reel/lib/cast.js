@@ -51,7 +51,7 @@ export function faceTex(name, { freckles = false, old = false, blush = false } =
 // ---------- clothing textures (front of torso) ----------
 const hex = (c) => "#" + new THREE.Color(c).getHexString();
 function outfitTex(outfit, color, o = {}) {
-  return tex(`outfit:${outfit}:${hex(color)}:${o.tie ?? ""}`, 256, 256, (g) => {
+  return tex(`outfit:${outfit}:${hex(color)}:${o.tie ?? ""}:${o.longTie ? "long" : ""}:${o.tee ?? ""}`, 256, 256, (g) => {
     const base = hex(color); g.fillStyle = base; g.fillRect(0, 0, 256, 256);
     const shade = (a) => `rgba(0,0,0,${a})`, light = (a) => `rgba(255,255,255,${a})`;
     if (outfit === "hoodie" || outfit === "patched") {
@@ -71,7 +71,8 @@ function outfitTex(outfit, color, o = {}) {
     } else if (outfit === "suit" || outfit === "uniform") {
       if (outfit === "suit") {
         g.fillStyle = "#f4f0e8"; g.beginPath(); g.moveTo(84, 0); g.lineTo(128, 120); g.lineTo(172, 0); g.fill();
-        g.fillStyle = o.tie ?? "#d8b830"; g.beginPath(); g.moveTo(118, 6); g.lineTo(138, 6); g.lineTo(144, 100); g.lineTo(128, 122); g.lineTo(112, 100); g.fill();
+        const tl = o.longTie ? 236 : 122; // a long tie hangs past the belt
+        g.fillStyle = o.tie ?? "#d8b830"; g.beginPath(); g.moveTo(118, 6); g.lineTo(138, 6); g.lineTo(144, tl - 22); g.lineTo(128, tl); g.lineTo(112, tl - 22); g.fill();
         g.fillStyle = shade(0.25); g.beginPath(); g.moveTo(60, 0); g.lineTo(122, 150); g.lineTo(84, 0); g.fill(); g.beginPath(); g.moveTo(196, 0); g.lineTo(134, 150); g.lineTo(172, 0); g.fill();
         g.fillStyle = "#e8b923"; for (const y of [160, 200]) { g.beginPath(); g.arc(128, y, 7, 0, 7); g.fill(); }
         g.fillStyle = light(0.85); g.fillRect(36, 60, 30, 8);
@@ -80,6 +81,12 @@ function outfitTex(outfit, color, o = {}) {
         g.fillStyle = "#1a1a1a"; g.fillRect(0, 222, 256, 26); g.fillStyle = "#c8c8c8"; g.fillRect(112, 222, 32, 26);
         g.strokeStyle = shade(0.3); g.lineWidth = 3; g.beginPath(); g.moveTo(128, 0); g.lineTo(128, 222); g.stroke();
       }
+    } else if (outfit === "leather") { // open leather jacket over a dark tee: collar flaps, zips, sheen
+      g.fillStyle = o.tee ?? "#111114"; g.fillRect(84, 0, 88, 256);
+      g.fillStyle = shade(0.35); g.beginPath(); g.moveTo(84, 0); g.lineTo(108, 60); g.lineTo(84, 96); g.fill(); g.beginPath(); g.moveTo(172, 0); g.lineTo(148, 60); g.lineTo(172, 96); g.fill();
+      g.strokeStyle = "#9aa0a8"; g.lineWidth = 4; g.beginPath(); g.moveTo(86, 96); g.lineTo(86, 256); g.moveTo(170, 96); g.lineTo(170, 256); g.moveTo(30, 150); g.lineTo(62, 140); g.stroke();
+      g.fillStyle = light(0.16); for (const [x, y, w, h] of [[16, 30, 12, 120], [214, 40, 10, 110], [40, 170, 30, 8], [190, 180, 26, 8]]) g.fillRect(x, y, w, h);
+      g.fillStyle = shade(0.3); g.fillRect(0, 236, 256, 20);
     } else if (outfit === "overalls") {
       g.fillStyle = "#3a5a9a"; g.fillRect(48, 110, 160, 146); g.fillRect(56, 0, 26, 120); g.fillRect(174, 0, 26, 120); g.fillStyle = "#e8b923"; g.beginPath(); g.arc(69, 112, 7, 0, 7); g.arc(187, 112, 7, 0, 7); g.fill(); g.fillStyle = shade(0.2); g.fillRect(96, 140, 64, 44);
     } else if (outfit === "cardigan") {
@@ -102,6 +109,8 @@ function hairGeo(style, r) {
   if (style === "curly") { for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; add(new THREE.IcosahedronGeometry(0.3, 1).translate(Math.cos(a) * 0.6, 0.55 + (i % 3) * 0.12, Math.sin(a) * 0.6 - 0.05)); } add(new THREE.IcosahedronGeometry(0.62, 1).scale(1.1, 0.6, 1.1).translate(0, 0.78, -0.05)); }
   if (style === "bun") { cap(0.4, 0.55); add(new THREE.IcosahedronGeometry(0.42, 2).translate(0, 1.05, -0.2)); add(new THREE.IcosahedronGeometry(0.3, 2).translate(0, 1.4, -0.25)); }
   if (style === "long") { cap(0.45, 0.55); add(new RoundedBoxGeometry(1.46, 1.5, 0.4, 2, 0.12).translate(0, -0.05, -0.55)); for (const s of [-1, 1]) add(new RoundedBoxGeometry(0.22, 1.2, 1.0, 2, 0.08).translate(s * 0.72, 0.05, -0.1)); }
+  if (style === "swept") { cap(0.4, 0.56); add(new RoundedBoxGeometry(1.36, 0.34, 0.95, 2, 0.15).rotateX(0.3).translate(0, 0.84, 0.18)); add(new RoundedBoxGeometry(1.44, 0.8, 0.3, 2, 0.1).translate(0, 0.2, -0.6)); }
+  if (style === "swoop") { cap(0.46, 0.58); add(new RoundedBoxGeometry(1.56, 0.5, 0.86, 2, 0.2).rotateZ(-0.16).rotateX(-0.22).translate(0.12, 0.86, 0.36)); add(new RoundedBoxGeometry(0.4, 0.7, 1.2, 2, 0.14).translate(-0.62, 0.42, -0.05)); add(new RoundedBoxGeometry(1.46, 0.9, 0.34, 2, 0.12).translate(0, 0.25, -0.6)); }
   if (style === "slick") { add(new RoundedBoxGeometry(1.42, 0.36, 1.4, 2, 0.16).translate(0, 0.6, -0.05)); add(new RoundedBoxGeometry(1.2, 0.26, 0.5, 2, 0.12).rotateX(-0.3).translate(0, 0.78, 0.4)); }
   return parts.length ? mergeGeometries(parts.map((p) => { for (const k of Object.keys(p.attributes)) if (!["position", "normal", "uv"].includes(k)) p.deleteAttribute(k); return p; })) : null;
 }
@@ -148,13 +157,18 @@ export const PRESETS = {
   farmer: { shirt: 0xd84a3a, outfit: "overalls", pants: 0x3a5a9a, hat: "cowboy", skin: "#c48a5e" },
   starKid: { shirt: 0xffffff, outfit: "star", pants: 0x3b4a6b, hair: "curly", hairColor: 0x2a1a12, skin: "#8a5a3b" },
 };
+// the options a cast member's look is made of (vocab.json lists them; "likeness" traits are built from these)
+export const OUTFITS = ["tee", "hoodie", "patched", "suit", "uniform", "overalls", "cardigan", "star", "leather"];
+export const HAIRS = ["spiky", "short", "side", "curly", "bun", "long", "slick", "swept", "swoop", "bald"];
+export const HATS = ["top", "cap", "police", "cowboy", "beanie", "crown"];
+export const GLASSES = ["round", "sun", "rect"];
 export const SKINS = ["#f1c9a0", "#e6b48a", "#c48a5e", "#8a5a3b", "#f5d5b8"];
 export function avatar(opts = {}) {
   const o = { ...(PRESETS[opts.preset] || {}), ...opts };
   const skin = o.skin ?? "#f1c9a0";
   const root = new THREE.Group(), hips = new THREE.Group(); root.add(hips);
   const shirtM = solid(o.shirt ?? 0x7c96bf), pantsM = solid(o.pants ?? 0x22262e), skinM = solid(new THREE.Color(skin).getHex());
-  const frontM = mat(`front:${o.outfit}:${o.shirt}:${o.tie}`, () => new THREE.MeshStandardMaterial({ map: outfitTex(o.outfit ?? "tee", o.shirt ?? 0x7c96bf, o), roughness: 0.55 }));
+  const frontM = mat(`front:${o.outfit}:${o.shirt}:${o.tie}:${o.longTie}:${o.tee}`, () => new THREE.MeshStandardMaterial({ map: outfitTex(o.outfit ?? "tee", o.shirt ?? 0x7c96bf, o), roughness: 0.55 }));
   const torso = new THREE.Mesh(rbox("torso", 2, 2, 1, 0.1), [shirtM, shirtM, shirtM, shirtM, frontM, shirtM]);
   torso.position.y = 3; torso.castShadow = torso.receiveShadow = true; hips.add(torso);
   const limb = (x, y, m, handM, shoeM) => {
@@ -176,7 +190,14 @@ export function avatar(opts = {}) {
   const r = makeRng(o.seed ?? 7);
   if (o.hair && o.hair !== "bald") { const hg = hairGeo(o.hair, r); if (hg) head.add(mesh(hg, solid(o.hairColor ?? 0x3b2a1a, { roughness: 0.45 }))); }
   if (o.hat) head.add(hat(o.hat, o.hatColor));
-  if (o.glasses) { const gm = solid(0x111111, { roughness: 0.3 }); for (const s of [-1, 1]) head.add(mesh(o.glasses === "sun" ? new THREE.BoxGeometry(0.46, 0.28, 0.05) : new THREE.TorusGeometry(0.19, 0.04, 6, 16), o.glasses === "sun" ? gm : gm, s * 0.27, 0.05, 0.66)); head.add(mesh(new THREE.BoxGeometry(0.2, 0.05, 0.05), gm, 0, 0.08, 0.66)); }
+  if (o.glasses) {
+    const gm = solid(0x111111, { roughness: 0.3 });
+    for (const s of [-1, 1]) {
+      if (o.glasses === "rect") for (const [w, h, x, y] of [[0.44, 0.05, 0, 0.13], [0.44, 0.05, 0, -0.1], [0.05, 0.28, -0.2, 0.015], [0.05, 0.28, 0.2, 0.015]]) head.add(mesh(new THREE.BoxGeometry(w, h, 0.05), gm, s * 0.27 + x, 0.05 + y, 0.66));
+      else head.add(mesh(o.glasses === "sun" ? new THREE.BoxGeometry(0.46, 0.28, 0.05) : new THREE.TorusGeometry(0.19, 0.04, 6, 16), gm, s * 0.27, 0.05, 0.66));
+    }
+    head.add(mesh(new THREE.BoxGeometry(0.2, 0.05, 0.05), gm, 0, 0.08, 0.66));
+  }
   if (o.chain) { // gold bead chain with a red-jewel medallion
     const beads = []; for (let i = 0; i <= 18; i++) { const a = Math.PI * (0.08 + 0.84 * i / 18); beads.push(new THREE.IcosahedronGeometry(0.09, 1).translate(Math.cos(a) * 0.62, 4.0 - Math.sin(a) * 0.75, 0.53)); }
     hips.add(mesh(mergeGeometries(beads), M.gold()));

@@ -47,8 +47,17 @@ each, so a verdict can name the point it fails.
     lane.
 18. **Reactions** are a snap zoom to the face at eye height.
 
+## Places and people (every story)
+19. **The place is the place.** The set is the place the line talks about, recognisable with the sound off: a hearing
+    room has the dais, nameplates and mics; a port has cranes and containers. The nearest library set standing in
+    for it (an office for a hearing, a traffic jam for an export ban) fails: build it as a custom set.
+20. **Real people look like themselves.** Each cast member with a "who" shows their likeness traits (the jacket, the
+    suit and tie, the hair colour and shape, the glasses), so a viewer knows who it is before the caption says it.
+21. **Custom sets and props belong.** A custom module matches its brief, looks finished (no gaps, floating parts or
+    untextured blocks) and is built in this style (the same materials, outlines, palette and scale as the cast).
+
 ## Nothing broken
-19. No avatar inside a wall or floating, no camera inside geometry, no missing world (sky only), no z-fighting
+22. No avatar inside a wall or floating, no camera inside geometry, no missing world (sky only), no z-fighting
     stripes, no giant clipped by the near plane, nothing too dark to read at phone brightness.
 
 Not judged on stills: camera motion, cut timing, bloom, depth of field, captions (drawn from the voice later).

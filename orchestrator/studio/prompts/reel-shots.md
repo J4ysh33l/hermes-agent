@@ -32,6 +32,38 @@ spoken ("three hundred"), no abbreviations, no emoji, no brackets.
 - Angles (the style bible's rules): every wide shot shows the horizon; aerials are 3/4 views, never straight
   top-down (mark a deliberate look down into a pit `"topDown": true`); a giant is shot from low, looking up.
 
+## Places: every place the script talks about looks like that place
+Picture each line first, then find the set for it. A Senate hearing is a hearing room with a raised dais, nameplates
+and microphones, not the office; an export ban is a port, a border or a customs gate, not a traffic jam; a chip fab
+is a clean room. Use a library set only when it really is the place. When the library has no such set or prop, build
+it (next section). Don't let one set stand in for most of the video, and don't reach again for the sets the last
+videos in this style used: $recent.
+
+## Custom sets and props: build what the library lacks
+Declare it in shots.json and write its module; then use its name like a library type (a world: `"worlds":
+{"senate": "senateHearing"}`; a prop: `{"type": "nameplate", ...}`):
+    "custom": {"senateHearing": {"kind": "world", "file": "custom/senateHearing.js", "fallback": "office",
+               "brief": "US Senate hearing room: raised curved wooden dais, nameplates, mics, flags, one witness table"}}
+- The module is `export default function build(kit, o) { … }` in studio/$job/custom/<name>.js. catalogue.md,
+  "Custom sets and props", says what `kit` holds (THREE, the style's materials and outlines, the set helpers, the
+  library's props, `kit.rand(seed)`, `kit.canvas(w, h, draw)` for painted textures and signs) and what build
+  returns (a world: `{group, anchors}`; a prop: an Object3D). Build it in the style: the same materials, outlines,
+  palette and scale as the library, so it belongs next to the cast.
+- No imports, no document/window, no Math.random or Date: the check refuses them. `"fallback"` (a library world;
+  for a prop, optional) is drawn if the module fails, so the video is never lost.
+- Give a world the anchors your shots use (where people stand or sit, with a facing; where the camera looks).
+- The brief says what a viewer must recognise; the critic checks the stills against it.
+- Custom sets from earlier videos that worked (copy the file into custom/ and declare it to reuse one):
+$saved
+
+## Real people: they look like themselves
+Anyone the notes name who is real (a CEO, a president, a senator) is a cast member with `"who"` (their name) and
+`"likeness"`: the two to four signature traits viewers know them by, e.g. Jensen Huang: `["black leather jacket",
+"black tee", "grey swept-back hair"]`; a president known for a dark suit, a long red tie and swept golden hair:
+`["navy suit", "long red tie", "swept golden hair"]`. Make every trait with the cast options (outfit or costume,
+colours, hair and hair colour, glasses, tie) and, where the library has none, a custom prop. The check refuses a
+"who" without a likeness, and the critic fails a real person who does not look like the traits.
+
 ## The vocabulary (from the engine's lib/)
 $vocab
 
@@ -42,7 +74,7 @@ $notes
 
 ## Checking and handing in, in ONE command
 Write both files with quoted heredocs (cat > file <<'EOF'), check and hand in, all in ONE shell command:
-    <write studio/$job/script.json and studio/$job/shots.json> && python3 tools/reel_check.py studio/$job$hand_in
+    <write studio/$job/script.json, studio/$job/shots.json and any studio/$job/custom/*.js> && python3 tools/reel_check.py studio/$job$hand_in
 The check prints `error:` lines (fix them) and `warning:` lines (fix them unless the style bible says otherwise).
 If it prints errors, fix exactly those and run the same command again, at most twice. Run nothing else: no
 reading files back, no listing folders, no git status, no summary.

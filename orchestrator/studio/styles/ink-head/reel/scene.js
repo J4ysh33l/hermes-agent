@@ -25,6 +25,9 @@ import { cameraPose, MOVES } from "./lib/camera.js";
 import { gas as makeGas, speedLines } from "./lib/fx.js";
 import { heads } from "../../tools/probe.js";
 import { cues, mouthAt } from "../../tools/lips.js";
+import { customOf, guarded, anyAnchor, seeded, canvasOf } from "../../tools/custom.js";
+import * as CORE from "./lib/core.js";
+import { SET_KIT } from "./lib/sets.js";
 
 const DOC = window.__SHOTS || { shots: [] };
 const W = 1080, H = 1920, FPS = 30, VO_OFFSET = DOC.voOffset ?? 0.3, SC = window.__SCALE || 1, RW = Math.round(W * SC), RH = Math.round(H * SC);
@@ -46,13 +49,40 @@ const post = makePost(renderer, scene, camera, { exposure: 1.25, bloom: { intens
 const fill = new THREE.DirectionalLight(0xd6e2ff, 1.25);
 scene.add(fill, fill.target);
 
+// ---------- custom sets and props (README "Custom sets and props"): built from shots.json's "custom" modules ----------
+// the kit a custom build(kit, o) gets: THREE, the look (toon materials, ink outlines), textures, the set helpers, the
+// library props, a seeded random; never document/window (reel/custom.py refuses code that reaches for them)
+const KIT = { THREE, scene, ...CORE, ...SET_KIT, PROPS, L: CORE.look(true), rand: seeded, canvas: (w, h, draw, rep) => canvasOf(THREE, w, h, draw, rep) };
+const anchorOf = (a) => (Array.isArray(a) ? { pos: a, rot: 0 } : { pos: a.pos, rot: a.rot ?? 0 });
+const ALL_WORLDS = { ...WORLDS }, ALL_PROPS = { ...PROPS };
+for (const [name, c] of customOf(DOC, "world")) {
+  const fb = WORLDS[c.fallback] ? c.fallback : "office";
+  ALL_WORLDS[name] = guarded(name, "world", (build, sc, o) => {
+    const group = new THREE.Group(), got = build({ ...KIT, group }, o) || {};
+    const g = got.group ?? group;
+    if (!g?.isObject3D) throw new Error("build() must return {group, anchors}");
+    const anchors = Object.fromEntries(Object.entries(got.anchors || {}).map(([k, a]) => [k, anchorOf(a)]));
+    if (!Object.keys(anchors).length) throw new Error("the set has no anchors");
+    return { group: g, look: "B", anchors, grade: got.grade ?? "office", grades: got.grades ?? SET_KIT.lights(sc, g, got.light || {}),
+      post: got.post ?? { bloom: 0, exposure: 1.1 }, update: got.update ?? (() => {}) };
+  }, (sc, o) => anyAnchor(WORLDS[fb](sc, o)));
+}
+for (const [name, c] of customOf(DOC, "prop")) {
+  ALL_PROPS[name] = guarded(name, "prop", (build, o) => {
+    const got = build(KIT, o);
+    if (!got?.isObject3D) throw new Error("build() must return an Object3D");
+    got.traverse((x) => { if (x.isMesh) { x.castShadow = true; x.receiveShadow = true; } });
+    return got;
+  }, (o) => (PROPS[c.fallback] ? PROPS[c.fallback](o) : new THREE.Group()));
+}
+
 // ---------- worlds ----------
 const worldSpecs = DOC.worlds || { main: DOC.world || "mine" };
 const worlds = {};
 for (const [name, spec] of Object.entries(worldSpecs)) {
   const o = typeof spec === "string" ? { type: spec } : spec;
-  if (!WORLDS[o.type]) throw new Error(`world ${name}: no world type "${o.type}" (have: ${Object.keys(WORLDS).join(", ")})`);
-  worlds[name] = WORLDS[o.type](scene, o);
+  if (!ALL_WORLDS[o.type]) throw new Error(`world ${name}: no world type "${o.type}" (have: ${Object.keys(ALL_WORLDS).join(", ")})`);
+  worlds[name] = ALL_WORLDS[o.type](scene, o);
   worlds[name].group.visible = false; scene.add(worlds[name].group);
 }
 const firstWorld = Object.keys(worlds)[0];
@@ -91,8 +121,8 @@ for (const [name, spec] of Object.entries(DOC.cast || {})) {
 
 // ---------- props: top level (in a world, always there), per shot (only in that shot), held (per actor and hand) ----------
 const makeProp = (spec, w, what) => {
-  if (!PROPS[spec.type]) throw new Error(`${what}: no prop "${spec.type}" (have: ${Object.keys(PROPS).join(", ")})`);
-  const o = PROPS[spec.type]({ ...spec, look: w?.look });
+  if (!ALL_PROPS[spec.type]) throw new Error(`${what}: no prop "${spec.type}" (have: ${Object.keys(ALL_PROPS).join(", ")})`);
+  const o = ALL_PROPS[spec.type]({ ...spec, look: w?.look });
   if (spec.chain) { // hung from the ceiling on a chain this long (cages, lamps)
     const c = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, spec.chain, 6), new THREE.MeshStandardMaterial({ color: 0xc9a040, metalness: 0.75, roughness: 0.45 }));
     c.position.y = 0.14 + spec.chain / 2; o.add(c);

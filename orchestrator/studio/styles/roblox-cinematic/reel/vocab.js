@@ -8,11 +8,12 @@ import { GIANTS } from "./lib/giants.js";
 import { VEHICLES } from "./lib/vehicles.js";
 import { PROPS } from "./lib/props.js";
 import { BUILDINGS } from "./lib/buildings.js";
-import { FACES, PRESETS, POSES, HEADS } from "./lib/cast.js";
+import { FACES, PRESETS, POSES, HEADS, OUTFITS, HAIRS, HATS, GLASSES } from "./lib/cast.js";
 
 export const VOCAB = {
   move: Object.keys(MOVES), ease: Object.keys(EASES), grade: Object.keys(GRADES), world: Object.keys(WORLDS),
   giant: Object.keys(GIANTS), vehicle: Object.keys(VEHICLES), prop: [...Object.keys(PROPS), ...Object.keys(BUILDINGS)],
   face: Object.keys(FACES), preset: Object.keys(PRESETS), pose: POSES, head: HEADS,
+  outfit: OUTFITS, hair: HAIRS, hat: HATS, glasses: GLASSES,
   cast: ["dog", "crowd"], // cast "type"s besides an avatar (preset)
 };
