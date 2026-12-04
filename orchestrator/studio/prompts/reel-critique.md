@@ -5,6 +5,8 @@ middle frame of every shot is in `studio/$job/stills/` (`NN-shotKK.jpg`, KK = th
 the contact sheet is `studio/$job/stills/sheet.jpg`. Under each shot, the narration was saying:
 $said
 
+$measured
+
 Judge them against `studio/$job/critique.md` (the style's rubric)$references. Look at every still. For each shot
 that fails a point of the rubric, give the point's number, say what is wrong in the picture and the change to
 shots.json that fixes it (a camera position, a move, a world, an actor's pose or face, a prop, a grade). Hermes

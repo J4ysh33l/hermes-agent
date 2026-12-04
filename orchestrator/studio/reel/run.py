@@ -32,6 +32,13 @@ def stills(reel: Path, out: Path, extra: tuple[str, ...] = (), data: Path | None
     return out
 
 
+def probe(reel: Path, out: Path, data: Path | None = None) -> Path:
+    """The safe-area probe of every shot's middle frame, no pictures (stills.mjs --probe-only) → out.probe.json."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _node("stills.mjs", str(reel), str(out), "--preview", "--post", "off", "--probe-only", "--data", str(data or reel), cwd=reel)
+    return Path(str(out) + ".probe.json")
+
+
 def mix(reel: Path, silent: Path, out: Path, data: Path | None = None) -> Path:
     data = data or reel
     if not (data / "audio/vo.wav").is_file():

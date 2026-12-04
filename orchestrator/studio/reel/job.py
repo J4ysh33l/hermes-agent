@@ -6,13 +6,14 @@
     run 2  reel critique  Hermes voices the script, aligns the words and renders review stills (540×960, no bloom or
                           DOF) into the handoff repo; Claude judges them against the style's critique.md →
                           critique.json {"verdict": "ok" | "fix", "shots": [{shot, point, problem, fix}]}; the gate keeps
-                          only fixes for real shots that name a rubric point
+                          only fixes for real shots that name a rubric point. The stills' safe-area probe
+                          (reel/safe.py: heads under the captions or cut by the frame) goes to the critic as facts
     run 3  reel fix       only on "fix": shots.json again, the script locked (the voice is already recorded)
 
 Hermes checks every answer again. A failed check costs a fix run while runs remain; after the last run a failing
 fix falls back to the last plan that passed. Then the job is ``ready`` and renders in the window like any other:
-the full 1080×1920 render (the profile's ``render.workers``), the mix (-14 LUFS), the quality check, a cover frame,
-and the same delivery. The job's folder keeps the reel's own files in ``reel/`` (script, shots, audio, cache).
+the full 1080×1920 render (the profile's ``render.workers``), the mix (-14 LUFS), the quality check plus the safe
+area of the final plan, a cover frame, and the same delivery. The job's folder keeps the reel's own files in ``reel/`` (script, shots, audio, cache).
 Every run and every local step is timed in steps.jsonl (steps.py), with the run's tokens from its issue; handoff runs
 are your Claude plan's usage, not billed.
 """
@@ -30,7 +31,7 @@ from string import Template
 from typing import Any
 
 from .. import brief, steps
-from . import check, run, speak, words
+from . import check, run, safe, speak, words
 from .paths import STYLES, ReelError, reel_dir
 
 RUNS = 3
@@ -63,6 +64,7 @@ class Local:
     stills: Callable[..., Path] = field(default_factory=lambda: run.stills)  # (page, out, data=, post=)
     render: Callable[..., Path] = field(default_factory=lambda: run.render)  # (page, out, preview, workers, data=)
     mix: Callable[..., Path] = field(default_factory=lambda: run.mix)        # (page, silent, out, data=)
+    probe: Callable[..., Path] = field(default_factory=lambda: run.probe)    # (page, out, data=) → out.probe.json
     times: dict[str, float] = field(default_factory=dict)
 
 
@@ -103,9 +105,12 @@ def shots_prompt(look: Any, notes: str, seconds: float, job: str) -> str:
                        hand_in=_hand_in(job))
 
 
-def critique_prompt(look: Any, job: str, said: list[dict]) -> str:
+def critique_prompt(look: Any, job: str, said: list[dict], measured: list[dict] | None = None) -> str:
     refs = list(look.section("render")["references"])
-    return brief._fill("reel-critique", job=job, style=look.name, hand_in=_hand_in(job),
+    found = ("Hermes measured these safe-area problems in the stills (heads under the captions or cut by the frame; "
+             "each fails rubric point 2 unless the shot means it):\n" + safe.text(measured)) if measured else \
+        "Hermes measured no safe-area problems (no head under the captions or cut by the frame)."
+    return brief._fill("reel-critique", job=job, style=look.name, hand_in=_hand_in(job), measured=found,
                        said="\n".join(f"- shot {s['shot']} ({s['start']:.1f}-{s['end']:.1f} s): \"{s['said']}\"" for s in said),
                        references=(" and the style's reference frames in `studio/" + job + "/references/`" if refs else ""))
 
@@ -255,8 +260,10 @@ def _critique(job: Any, look: Any, issue: Callable, local: Local) -> None:
         if f.is_file():
             files[f"studio/{job.id}/references/{f.name}"] = f.read_bytes()
     job.data["round"] = 0
-    job.log(f"stills: {len(frames)} frame(s) committed to the handoff repo")
-    _ask(job, CRITIQUE, critique_prompt(look, job.id, check.timeline(d)), issue, files)
+    measured = safe.read(Path(str(sheet) + ".probe.json"))
+    job.log(f"stills: {len(frames)} frame(s) committed to the handoff repo; safe area: "
+            + (f"{len(measured)} problem(s)" if measured else "ok"))
+    _ask(job, CRITIQUE, critique_prompt(look, job.id, check.timeline(d), measured), issue, files)
 
 
 def rubric_points(look: Any) -> int:
@@ -361,6 +368,12 @@ def render(ctx: Any, job: Any, look: Any, local: Local, qc_run: Callable[..., An
         local.render(page, silent, False, workers, data=d)
     with steps.timed(job.folder, "reel mix", "voice + shots.json's sounds, -14 LUFS"):
         local.mix(page, silent, video_path, data=d)
+    with steps.timed(job.folder, "safe area", "the final plan's heads against the caption band and the frame"):
+        try:
+            unsafe = safe.read(local.probe(page, d / "safe/frames.jpg", data=d))
+        except (ReelError, OSError, subprocess.SubprocessError) as exc:
+            job.log(f"safe area: not measured ({exc})")
+            unsafe = []
     seconds = _duration(video_path)
     shots = check.timeline(d)
     cover = job.folder / "cover.png"
@@ -374,8 +387,11 @@ def render(ctx: Any, job: Any, look: Any, local: Local, qc_run: Callable[..., An
     job.folder.joinpath("storyboard.txt").write_text(  # what the delivery message quotes
         "\n".join(ln["text"] for ln in json.loads(text)["lines"]), encoding="utf-8")
     job.log(f"reel: {seconds:.1f} s, {len(shots)} shots, critique {job.data.get('critique', '-')}")
+    if unsafe:
+        job.log("safe area: " + "; ".join(f"shot {f['shot']}: {f['problem']}" for f in unsafe[:5]))
+    qc = report.summary() + ("\nsafe area: " + ("ok" if not unsafe else f"{len(unsafe)} problem(s)\n" + safe.text(unsafe)))
     return {"video": str(video_path), "seconds": seconds, "notes": [], "hooks": {}, "cover": str(cover),
-            "qc": report.summary(), "passed": report.passed}
+            "qc": qc, "passed": report.passed}
 
 
 def _duration(video: Path) -> float:

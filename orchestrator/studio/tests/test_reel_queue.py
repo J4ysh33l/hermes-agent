@@ -39,6 +39,9 @@ from orchestrator.studio.reel.script import tokens
 
 STYLE = ROOT / "orchestrator/studio/styles/roblox-cinematic/reel"
 SCRIPT = json.loads((STYLE / "script.json").read_text(encoding="utf-8"))
+# what a page's probe says (tools/probe.js): shot 0's hero under the captions, shot 1 fine
+PROBE = [{"shot": 0, "name": "a", "t": 1.0, "band": [0.65, 0.74], "heads": [{"name": "hero", "x": 0.5, "y": 0.7, "r": 0.08}]},
+         {"shot": 1, "name": "b", "t": 3.0, "band": [0.65, 0.74], "heads": [{"name": "hero", "x": 0.5, "y": 0.4, "r": 0.08}]}]
 SHOTS = json.loads((STYLE / "shots.json").read_text(encoding="utf-8"))
 NOTES = "A town where nobody may look up, because a giant eye watches from the sky; one kid looks."
 
@@ -68,7 +71,14 @@ class Local:
         for n in range(2):
             Path(str(out) + f".d/{n:02d}-shot{n:02d}.jpg").write_bytes(b"jpg")
         out.write_bytes(b"sheet")
+        Path(str(out) + ".probe.json").write_text(json.dumps(PROBE), encoding="utf-8")
         return out
+
+    def probe(self, page: Path, out: Path, data: Path) -> Path:
+        self.calls.append("probe")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        Path(str(out) + ".probe.json").write_text(json.dumps(PROBE[:1]), encoding="utf-8")
+        return Path(str(out) + ".probe.json")
 
     def render(self, page: Path, out: Path, preview: bool, workers: int, data: Path) -> Path:
         self.calls.append(f"render preview={preview} workers={workers}")
@@ -82,7 +92,8 @@ class Local:
         return out
 
     def tools(self) -> reel_job.Local:
-        return reel_job.Local(voice=self.voice, words=self.words, stills=self.stills, render=self.render, mix=self.mix)
+        return reel_job.Local(voice=self.voice, words=self.words, stills=self.stills, render=self.render, mix=self.mix,
+                              probe=self.probe)
 
 
 @unittest.skipUnless(HAS_FFMPEG, "ffmpeg makes the stand-in video")
@@ -158,6 +169,7 @@ class ReelQueue(unittest.TestCase):
         self.assertIn(f"{self.folder}/critique.md", self.hub.files)
         self.assertIn('- shot 1 (', critique["body"])
         self.assertIn('"nobody is allowed to look up."', critique["body"])
+        self.assertIn("- shot 0: hero's face is under the captions", critique["body"])  # measured, handed to the critic
 
         self.answer(3, **{"critique.json": {"verdict": "fix", "shots": [{"shot": 2, "point": 11, "problem": "dark", "fix": "day grade"}]}})
         self.run_queue()  # runs 1, its fix and the critique: no run left for a fix, so it renders as it is
@@ -168,12 +180,14 @@ class ReelQueue(unittest.TestCase):
         self.assertIn("delivered", said)
         self.assertIn("render preview=False workers=4", self.local.calls)
         self.assertIn("mix", self.local.calls)
+        self.assertIn("probe", self.local.calls)
         job = queue.load(self.home, job.id)
         self.assertTrue(job.folder.joinpath("cover.png").is_file())
         report = job.folder.joinpath("report.md").read_text(encoding="utf-8")
         for step in ("reel script", "reel voice", "reel words", "reel stills", "reel critique", "reel render", "reel mix"):
             self.assertIn(step, report)
         self.assertIn("no charge", report)  # handoff runs are your plan's usage
+        self.assertIn("safe area: 1 problem(s)", job.data["outputs"]["qc"])
 
     def test_the_checker_runs_in_the_handoff_repo_as_claude_runs_it(self):
         job = self.make()
@@ -237,6 +251,22 @@ class ReelQueue(unittest.TestCase):
         self.assertIn("written, renders in", self.run_queue())
         job = queue.load(self.home, job.id)
         self.assertEqual((job.state, job.data["runs"], job.data["critique"]), ("ready", 2, "ok"))
+
+
+class SafeArea(unittest.TestCase):
+    def test_each_rule(self):
+        from orchestrator.studio.reel import safe
+        head = lambda **k: [{"shot": 3, "band": k.pop("band", [0.65, 0.74]), "heads": [{"name": "you", **k}]}]  # noqa: E731
+        said = lambda **k: [f["problem"] for f in safe.problems(head(**k))]  # noqa: E731
+        self.assertEqual(said(x=0.5, y=0.4, r=0.1), [])                       # upper middle: fine
+        self.assertIn("under the captions", said(x=0.5, y=0.69, r=0.1)[0])
+        self.assertEqual(said(x=0.5, y=0.69, r=0.1, band=None), [])          # no captions in this reel
+        self.assertEqual(said(x=0.04, y=0.69, r=0.02), [])                    # beside the words, and tiny
+        self.assertEqual(said(x=0.5, y=0.69, r=0.01), [])                     # a far figure is background
+        self.assertIn("top of the frame", said(x=0.5, y=0.05, r=0.1)[0])
+        self.assertIn("right edge", said(x=0.98, y=0.4, r=0.05)[0])
+        self.assertIn("fills the frame", said(x=0.5, y=0.5, r=0.4)[0])
+        self.assertEqual(len(said(x=0.5, y=0.5, r=0.4)), 1)                  # an extreme close-up is one problem
 
 
 if __name__ == "__main__":

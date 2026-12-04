@@ -16,6 +16,9 @@ python -m orchestrator.studio reel check ink-head                  # names, refs
 node orchestrator/studio/styles/tools/vocab.mjs orchestrator/studio/styles/ink-head/reel   # after adding to lib/
 ```
 
+- **Safe area:** the stills also write `<sheet>.probe.json` (`window.probe`, `../../tools/probe.js`): where each head
+  lands on screen. `reel/safe.py` flags a head under the captions (65–72 % of the height), cut by the frame or filling
+  it; run 2's critic gets those as facts, and the final render's quality report lists them.
 - `script.json`: the narration as lines with ids; `audio/words.json` holds each script word's time (forced alignment).
 - **Timing refs:** a cut, a timed change or a sound points at a script word, `{"line": "l4", "word": "silent"}` (that
   word in the line, or its index from 0; default the first word), optional `"offset"` seconds. A shot may instead give

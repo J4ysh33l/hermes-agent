@@ -23,6 +23,7 @@ import { WORLDS } from "./lib/sets.js";
 import { PROPS } from "./lib/props.js";
 import { cameraPose, MOVES } from "./lib/camera.js";
 import { gas as makeGas, speedLines } from "./lib/fx.js";
+import { heads } from "../../tools/probe.js";
 
 const DOC = window.__SHOTS || { shots: [] };
 const W = 1080, H = 1920, FPS = 30, VO_OFFSET = DOC.voOffset ?? 0.3, SC = window.__SCALE || 1, RW = Math.round(W * SC), RH = Math.round(H * SC);
@@ -277,6 +278,9 @@ window.renderFrame = (i) => {
   drawCaption(t);
 };
 window.grabFrame = (i, q = 0.93) => { window.renderFrame(i); return out.toDataURL("image/jpeg", q); };
+// the safe-area probe for the frame just rendered: caption text rows (baseline 0.70, 92 px) and each head on screen
+window.probe = () => ({ band: DOC.captions === false ? null : [0.65, 0.72],
+  heads: heads(camera, Object.entries(cast).map(([name, { f }]) => ({ name, head: f.userData.head, r: 0.36 }))) });
 const shotAt = (t) => { let k = 0; for (let i = 0; i < SHOTS.length; i++) if (t >= SHOTS[i].start) k = i; return k; };
 
 // resolve every time, point and prop once the words are known

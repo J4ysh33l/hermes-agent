@@ -24,6 +24,7 @@ import { PROPS } from "./lib/props.js";
 import { BUILDINGS } from "./lib/buildings.js";
 import { WORLDS } from "./lib/world/index.js";
 import { refTime } from "../../tools/timing.js";
+import { heads } from "../../tools/probe.js";
 
 const DOC = window.__SHOTS || { shots: [] };
 const FPS = 30, VO_OFFSET = DOC.voOffset ?? 0.4, TAIL = 1.1;
@@ -146,6 +147,9 @@ window.renderFrame = (i) => {
   if (fade > 0) { ctx2d.fillStyle = `rgba(0,0,0,${Math.min(1, fade)})`; ctx2d.fillRect(0, 0, W, H); }
 };
 window.grabFrame = (i, q = 0.93) => { window.renderFrame(i); return out.toDataURL("image/jpeg", q); };
+// the safe-area probe for the frame just rendered: caption text rows (word centred at 0.72, up to 150 px) and each avatar's head
+window.probe = () => ({ band: DOC.captions === false ? null : [0.65, 0.74],
+  heads: heads(camera, Object.entries(cast).filter(([, a]) => a.kind === "avatar").map(([name, a]) => ({ name, head: a.obj.userData.head, r: 0.65 }))) });
 window.ENGINE = engine; window.SCENE = scene; window.THREE = THREE; // for bench/profiling scripts
 window.STATS = () => ({ ...engine.lastInfo, size: `${W}x${H}` });
 

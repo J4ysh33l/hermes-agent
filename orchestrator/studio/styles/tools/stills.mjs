@@ -3,6 +3,8 @@
 // --data: shots.json and audio/ from a job's folder (default the page dir). --post off: no post effects (the pages read
 // window.__POST_OFF), for quick review stills.
 // --preview renders at 540×960 (fast); --u picks the point inside each shot (0 = cut, 1 = end).
+// Pages with window.probe (tools/probe.js) also get <out>.probe.json: per still, the caption band and where each head
+// is on screen (reel/safe.py judges it). --probe-only writes just that, no pictures.
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,13 +24,22 @@ import { spawnSync } from 'node:child_process';
   let picks = meta.shots.map((s, k) => ({ k, t: s.start + (s.end - s.start) * U }));
   if (only) { const set = new Set(only.split(',').map(Number)); picks = picks.filter((x) => set.has(x.k)); }
   if (at) picks = at.split(',').map((t, k) => ({ k, t: +t }));
-  fs.rmSync(out + '.d', { recursive: true, force: true }); fs.mkdirSync(out + '.d', { recursive: true });
+  const probeOnly = args.includes('--probe-only'), probes = [];
+  if (!probeOnly) { fs.rmSync(out + '.d', { recursive: true, force: true }); fs.mkdirSync(out + '.d', { recursive: true }); }
   for (const [n, { k, t }] of picks.entries()) {
-    const d = await p.evaluate(([i]) => window.grabFrame(i, 0.88), [Math.round(t * meta.fps)]);
-    fs.writeFileSync(`${out}.d/${String(n).padStart(2, '0')}-shot${String(k).padStart(2, '0')}.jpg`, Buffer.from(d.split(',')[1], 'base64'));
+    const i = Math.round(t * meta.fps);
+    if (probeOnly) await p.evaluate(([i]) => window.renderFrame(i), [i]);
+    else {
+      const d = await p.evaluate(([i]) => window.grabFrame(i, 0.88), [i]);
+      fs.writeFileSync(`${out}.d/${String(n).padStart(2, '0')}-shot${String(k).padStart(2, '0')}.jpg`, Buffer.from(d.split(',')[1], 'base64'));
+    }
+    const pr = await p.evaluate('window.probe ? window.probe() : null');
+    if (pr) probes.push({ shot: k, name: meta.shots[k].name, t: +t.toFixed(2), ...pr });
   }
+  if (probes.length) fs.writeFileSync(out + '.probe.json', JSON.stringify(probes, null, 1) + '\n');
   const stats = await p.evaluate('window.STATS ? JSON.stringify(window.STATS()) : ""');
   await b.close();
+  if (probeOnly) { console.log(`${probes.length} probe(s) → ${out}.probe.json`); return; }
   const n = picks.length, cols = Math.min(cols0, n);
   spawnSync('ffmpeg', ['-y', '-v', 'error', '-pattern_type', 'glob', '-i', `${out}.d/*.jpg`, '-vf', `scale=270:480,tile=${cols}x${Math.ceil(n / cols)}`, '-frames:v', '1', '-q:v', '3', out], { stdio: 'inherit' });
   console.log(picks.map(({ k, t }) => `${k}:${meta.shots[k].name.slice(0, 30)}@${t.toFixed(2)}`).join(' | '), stats);
