@@ -92,9 +92,11 @@ Look B sets are toon-shaded with ink outlines, one hard key light, no bloom and 
   `carry`, `slump`, `sit`, `type` (sitting, typing), `feetUp` (sitting back, legs out). Sitting poses go on a chair anchor.
 - **Per-shot actor:** `pos` (a point), `rot` (radians; default: along its path, else the anchor's facing), `to` (walks
   there: over the shot, or at `speed` m/s; `walk` is automatic, `run` from 2.5 m/s), `toAt` (when it sets off), `pose`,
-  `face`, `head` (`down`, `level`, `up` or radians), `turn` (head yaw, radians), `hold` (`{"left" | "right": prop}` or
+  `face`, `head` (`down`, `level`, `up` or radians), `turn` (head yaw, radians), `talk` (`true`: the mouth follows the
+  voice shape by shape, for a character who says the line; leave it off while a narrator speaks; a `then` change can
+  start or stop it), `hold` (`{"left" | "right": prop}` or
   `{"type", "dropAt": time}`: it falls and lies on the floor), `then` (changes at times: `[{"at": time, "pose", "face",
-  "head", "turn", "to", "speed", "hold"}]`), shorthands `faceTo` + `faceAt`, `poseTo` + `poseAt` (default at 0.5).
+  "head", "turn", "talk", "to", "speed", "hold"}]`), shorthands `faceTo` + `faceAt`, `poseTo` + `poseAt` (default at 0.5).
 
 ### Props (`lib/props.js`): `{"type", "pos", "rot", "scale", ...}`
 `cage` (a canary cage hung from its top hook; `"bird": false` for an empty one; `"dieAt": time`: the bird sings with

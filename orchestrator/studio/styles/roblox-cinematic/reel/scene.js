@@ -17,7 +17,7 @@ import { createSky, applyGrade } from "./lib/sky.js";
 import { gradeOf } from "./lib/grades.js";
 import { cameraPose, applyCamera } from "./lib/camera.js";
 import { createCaptions } from "./lib/captions.js";
-import { avatar, applyActor, dog, animateDog, crowd } from "./lib/cast.js";
+import { avatar, applyActor, dog, animateDog, crowd, setFace } from "./lib/cast.js";
 import { GIANTS } from "./lib/giants.js";
 import { VEHICLES } from "./lib/vehicles.js";
 import { PROPS } from "./lib/props.js";
@@ -25,6 +25,7 @@ import { BUILDINGS } from "./lib/buildings.js";
 import { WORLDS } from "./lib/world/index.js";
 import { refTime } from "../../tools/timing.js";
 import { heads } from "../../tools/probe.js";
+import { cues, mouthAt } from "../../tools/lips.js";
 
 const DOC = window.__SHOTS || { shots: [] };
 const FPS = 30, VO_OFFSET = DOC.voOffset ?? 0.4, TAIL = 1.1;
@@ -65,7 +66,7 @@ function buildProps(list) {
   return k.build(scene);
 }
 if (DOC.props?.length) buildProps(DOC.props);
-let SHOTS = [];
+let SHOTS = [], LIPS = [];
 
 // ---------- per-frame ----------
 const glowMats = () => allMaterials().filter((m) => m.userData?.windowGlow);
@@ -91,6 +92,7 @@ function update(t, i) {
     if (a.kind === "crowd") { a.c.object.visible = !!spec; if (spec) { a.c.object.position.set(...(spec.offset || [0, 0, 0])); a.c.update(t, spec); } continue; }
     if (a.kind === "dog") { a.obj.visible = !!spec; if (spec) { a.obj.position.set(...spec.pos); a.obj.rotation.y = spec.rot || 0; if (spec.walk) a.obj.position.z += spec.walk * tl; animateDog(a.obj, t, spec); pos[name] = a.obj.position; } continue; }
     applyActor(a.obj, spec ? { ...spec, dur: shot.end - shot.start } : null, t, u);
+    if (spec?.talk) setFace(a.obj, spec.faceTo && u >= (spec.faceAt ?? 0.5) ? spec.faceTo : spec.face || "neutral", mouthAt(LIPS, t - VO_OFFSET)); // lip sync
     if (spec) pos[name] = a.obj.position;
   }
   for (const [name, { spec, v }] of Object.entries(vehicles)) {
@@ -155,6 +157,7 @@ window.STATS = () => ({ ...engine.lastInfo, size: `${W}x${H}` });
 
 window.ready = (async () => {
   const WORDS = window.__WORDS || [];
+  LIPS = cues(WORDS);
   SHOTS = DOC.shots.map((s) => ({ ...s }));
   // a cut names a script line (+ word in it): {"line": "l4", "word": 5}; see ../../tools/timing.js. "at": seconds.
   SHOTS.forEach((s, i) => {

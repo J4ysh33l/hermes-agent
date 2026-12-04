@@ -23,7 +23,8 @@ import { spawnSync } from 'node:child_process';
   const meta = await p.evaluate('window.META');
   let picks = meta.shots.map((s, k) => ({ k, t: s.start + (s.end - s.start) * U }));
   if (only) { const set = new Set(only.split(',').map(Number)); picks = picks.filter((x) => set.has(x.k)); }
-  if (at) picks = at.split(',').map((t, k) => ({ k, t: +t }));
+  const shotOf = (t) => meta.shots.reduce((a, s, k) => (t >= s.start ? k : a), 0); // --at: the shot each time falls in
+  if (at) picks = at.split(',').map((t) => ({ k: shotOf(+t), t: +t }));
   const probeOnly = args.includes('--probe-only'), probes = [];
   if (!probeOnly) { fs.rmSync(out + '.d', { recursive: true, force: true }); fs.mkdirSync(out + '.d', { recursive: true }); }
   for (const [n, { k, t }] of picks.entries()) {
