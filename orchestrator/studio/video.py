@@ -30,7 +30,7 @@ from typing import Any
 from orchestrator.brief.net import Http
 
 from . import profile as profiles
-from . import audio, broll, custom, direction, narrator, sound, voice
+from . import audio, broll, custom, direction, narrator, rhythm, sound, voice
 from .profile import Profile
 from .settings import Keys, Settings
 from .rules import ALIASES
@@ -216,6 +216,7 @@ def _render(http: Http, keys: Keys, settings: Settings, home: Path, board: Story
     speech = voice.speak(http, keys.gemini, voiced(settings, look), home, text, job / "voice.wav")
     made = props(board, job, replace(speech, path=job / "soundtrack.wav"), look)
     chosen = sound.plan(http, home, look, made, board.title, board.music)  # effects on the cuts, music under the voice
+    made, chosen = _on_the_beat(settings, home, look, made, chosen)
     audio.normalize(sound.mix(home, speech.path, chosen, made["seconds"], job / "mix.wav"), job / "soundtrack.wav")
     voice_took = time.monotonic() - started
     (job / "props.json").write_text(json.dumps(made, ensure_ascii=False), encoding="utf-8")
@@ -232,8 +233,63 @@ def _render(http: Http, keys: Keys, settings: Settings, home: Path, board: Story
         tail = (done.stderr or done.stdout).strip().splitlines()[-1:] or ["no error text"]
         raise VideoError(f"Remotion failed: {tail[0][:200]} (log: {job / 'render.log'})")
     return Video(out, speech.seconds + TAIL, job, voice_took, time.monotonic() - started,
-                 built.notes + chosen.notes + tuple(f"voice: Whisper still heard this wrong: {t}" for t in speech.misheard)
+                 built.notes + chosen.notes + reading_notes(made) + tuple(f"voice: Whisper still heard this wrong: {t}" for t in speech.misheard)
                  + tuple(f"{FLAT}{p}" for p in speech.flat))
+
+
+def _on_the_beat(settings: Settings, home: Path, look: Profile, made: dict[str, Any],
+                 chosen: sound.Plan) -> tuple[dict[str, Any], sound.Plan]:
+    """With music: the bed from the track's strongest part, the cuts moved onto its beats (and the effects
+    with them), the music ending on a beat. Without rhythm (no music, no librosa): as it was."""
+    if chosen.music is None:
+        return made, chosen
+    python = Path(settings.studio_python) if settings.studio_python else home / "venvs/studio/bin/python"
+    found, why = rhythm.grid(chosen.music.path, python)
+    if found is None:
+        return made, replace(chosen, notes=chosen.notes + ((why,) if why else ()))
+    seconds = made["seconds"]
+    start = rhythm.best_start(found, seconds)
+    beats = rhythm.video_beats(found, start, seconds)
+    made, moved = rhythm.on_beat(made, beats)
+    cues = tuple(sound.cues(made, look.section("elements")["sfx"]))
+    note = (f"rhythm: {found.tempo:.0f} BPM, bed from {int(start // 60)}:{start % 60:04.1f} (its fullest part), "
+            f"{moved} cut(s) moved onto the beat")
+    return made, replace(chosen, cues=cues, start=start, end=rhythm.last_beat(beats, seconds),
+                         notes=chosen.notes + (note,))
+
+
+READ_CPS = 15.0  # letters a viewer reads a second (on-screen text, not the captions, which follow the voice)
+READ_PAD = 1.0  # plus this to find it and take it in
+READ_SLACK = 0.5  # shorter than needed by under this: not worth a note
+NOT_READ = {"type", "tone", "enter", "exit", "transition", "emoji", "icon", "icons", "src", "image", "video", "kind",
+            "focus", "highlight", "start", "end", "beats", "asset", "file", "url", "color", "colour", "layout", "side",
+            "count_from", "size", "numbered", "style", "mood", "camera", "credit", "licence", "say",
+            "brief", "fallback", "component", "key", "full_bleed"}  # a custom scene: only its props are drawn
+
+
+def _shown(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [] if value.startswith(("http", "/", "assets/")) else [value]
+    if isinstance(value, dict):
+        return [t for k, v in value.items() if k not in NOT_READ for t in _shown(v)]
+    if isinstance(value, list):
+        return [t for v in value for t in _shown(v)]
+    return [str(value)] if isinstance(value, (int, float)) and not isinstance(value, bool) else []
+
+
+def reading_notes(made: dict[str, Any]) -> tuple[str, ...]:
+    """Scenes whose words leave the screen before a viewer can read them: letters ÷ READ_CPS + READ_PAD
+    seconds on screen (the voice says much of it, so this is the floor, not a target). Notes, never blocking."""
+    out = []
+    for n, scene in enumerate(made["scenes"], start=1):
+        letters = sum(len("".join(t.replace("*", "").split())) for t in _shown(scene))
+        if not letters:
+            continue
+        need, shown = letters / READ_CPS + READ_PAD, scene["end"] - scene["start"]
+        if need - shown > READ_SLACK:
+            out.append(f"reading: scene {n} ({scene.get('type', '?')}) shows {letters} letters for {shown:.1f} s; "
+                       f"a viewer needs about {need:.1f} s: fewer words on screen, or a longer line")
+    return tuple(out)
 
 
 FLAT = "voice: flat: "  # notes from the flatness check (voice.flat_problems); the queue puts them in the QC report

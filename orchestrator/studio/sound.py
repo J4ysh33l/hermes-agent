@@ -96,6 +96,8 @@ class Plan:
     cues: tuple[Cue, ...]
     music: Track | None
     notes: tuple[str, ...]  # the music's credit, or why there is none
+    start: float = 0.0  # seconds into the track where the bed starts (rhythm.best_start: its strongest part)
+    end: float | None = None  # where the bed has faded out (rhythm.last_beat); None = the video's end
 
 
 def _cut_cues(scenes: list[dict], motion: dict) -> list[Cue]:
@@ -344,18 +346,19 @@ def mix(home: Path, voice: Path, chosen: Plan, seconds: float, dst: Path, swell:
     if chosen.music:
         m = len(chosen.cues) + 1
         inputs += ["-stream_loop", "-1", "-i", str(chosen.music.path)]
-        rise = ""
+        rise, ending = "", min(seconds, chosen.end or seconds)
         if swell is not None and swell < seconds - 0.3:  # an even ramp over 0.5 s, then held
             up = 10 ** (SWELL_DB / 20) - 1
             rise = f",volume='1+{up:.3f}*min(1,max(0,(t-{swell:.3f})/0.5))':eval=frame"
         chains += ["[v]asplit=2[vk][vm]",
                    f"[{m}:a]aformat=sample_rates=48000:channel_layouts=stereo,"
-                   "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,"
-                   f"atrim=0:{seconds:.3f},asetpts=N/SR/TB,"
+                   + ("silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,"
+                      if not chosen.start else "")  # from its strongest part: no lead-in to trim
+                   + f"atrim={chosen.start:.3f}:{chosen.start + seconds:.3f},asetpts=N/SR/TB,"
                    f"volume={_bed_gain(chosen.music.path, voice):.2f}dB,afade=t=in:d={FADE_IN}[bed]",
                    # dips while words are spoken (fast), comes back up gently in the pauses
                    "[bed][vk]sidechaincompress=threshold=0.02:ratio=8:attack=10:release=450:knee=4[duck]",
-                   f"[duck]anull{rise},afade=t=out:st={max(0.0, seconds - FADE_OUT):.3f}:d={FADE_OUT}[ducked]"]
+                   f"[duck]anull{rise},afade=t=out:st={max(0.0, ending - FADE_OUT):.3f}:d={FADE_OUT}[ducked]"]
         voices, beds = "[vm]", [*beds, "[ducked]"]
     chains.append(f"{voices}{''.join(beds)}amix=inputs={1 + len(beds)}:duration=first:normalize=0[out]")
     _ffmpeg([*inputs, "-filter_complex", ";".join(chains), "-map", "[out]", "-t", f"{seconds:.3f}", str(dst)])

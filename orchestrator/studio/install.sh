@@ -16,6 +16,9 @@ fi
 "$VENV/bin/python" -m pip install --quiet "kokoro-onnx==0.6.1" "onnxruntime==1.32.0" "numpy==2.5.5" \
     "phonemizer==3.6.0" "espeakng-loader==0.2.4" "edge-tts==7.3.1" \
     "opencv-python-headless==4.10.0.84"   # the editor looks at your footage with it (edit/watch_worker.py)
+# librosa: the music's beats and its fullest part, so cuts land on the beat (rhythm_worker.py). ~150 MB with
+# numba and scipy; numba pinned as in the OmniVoice set below.
+"$VENV/bin/python" -m pip install --quiet "librosa==0.11.0" "numba==0.68.1"
 echo "ready   $VENV (kokoro-onnx 0.6.1, edge-tts 7.3.1)"
 
 mkdir -p "$MODELS"

@@ -269,6 +269,14 @@ Profile `elements.sfx` / `elements.music`: `off`, `auto` or `always`.
   the video, faded, and ducked under the voice (sidechain: it dips under words and comes back in pauses,
   measured >6 dB in the test). The credit goes into the job's notes, so it is in the Telegram message.
   Nothing to be had: no music (`always` says so in the notes).
+- **On the beat** (`rhythm.py`; librosa in the studio environment, `rhythm_worker.py`): the chosen track is
+  heard once (cached in `studio/music/.rhythm/`, ~4 s a track): its tempo, beats and loudness. The bed
+  starts at the beat that opens its fullest stretch as long as the video (a phrase start), not at the intro;
+  each scene change moves back onto a beat up to 0.18 s before it (never later than its sentence; a moved
+  scene's item times move with it, and the whooshes follow the cuts); the music fades out to a beat near the
+  end. The notes say "rhythm: 129 BPM, bed from 0:42, 4 cut(s) moved onto the beat". No librosa: as before.
+- **Reading time** (`video.reading_notes`): a scene's on-screen words need about letters ÷ 15 + 1 s; a
+  scene that shows them for over half a second less gets a note in the QC report (never blocking).
 - The mix is brought to -14 LUFS as one track (`audio.py`).
 
 ## B-roll: open-source photos for image scenes
@@ -392,6 +400,10 @@ moves writing jobs on and renders inside `studio.render_window`, one run at a ti
 - **Sound** (`tests/test_sound.py`, real ffmpeg): effects land on the cuts, the emoji and (always) the items;
   only licensed music for the profile is used and credited; the mix lasts the video, the music is there in
   pauses, ducked under words and faded at the end.
+- **Rhythm** (`tests/test_rhythm.py`): the bed starts on a beat at the fullest part (only when the track is
+  long enough), cuts move back onto beats (never later, never under 0.8 s a scene) with their items, the music
+  ends on a beat, a track is analysed once, no librosa leaves the video as it was, the mix plays from that
+  point, unreadable scenes are noted; with librosa, a 120 BPM click track is heard at 120.
 
 - **Queue** (`tests/test_queue.py`): a job goes notes → script → direction → animation → render →
   Telegram/Drive with fake tools, through the API and through the handoff repo (an answer read only once its

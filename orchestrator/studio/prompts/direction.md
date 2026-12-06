@@ -37,6 +37,11 @@ $look
   swap and notify are all text cards; bullets, points, steps and stack are all lists; counter, stat, ring,
   countdown and stats are all big numbers. Between two text cards put a drawing, a
   chart, a map or a custom scene. The first 10 s set the pace: at most one text card in them.
+- Vary the speed: a run of quick scenes, then one that is allowed to sit (a big number, one word, a
+  held picture) just before the turn or the reveal. A video at one even speed feels flat.
+- A scene's words must be readable while its line is spoken: about 15 letters a second, plus a
+  second to find them. A short line gets a short card; a long list needs a long line (a check notes
+  any scene that falls short). The cuts are moved onto the music's beat for you.
 - A transition only when the change means something: burn = a jump in time, flash = a reveal,
   zoom = going deeper, whip = a contrast, fade = calm, cut = a hard stop, iris = a focus on one thing,
   clock = time passing, blinds = a new chapter. Otherwise leave it out
