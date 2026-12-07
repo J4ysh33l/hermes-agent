@@ -192,7 +192,22 @@ class MixTest(unittest.TestCase):
         chosen = sound.plan(self.http, self.home, look(self.home, "m", "off", "auto"), PROPS, "t")
         out = sound.mix(self.home, self.voice, chosen, 6.0, self.home / "mix.wav")
         song = "bandpass=f=330:width_type=q:w=8,bandpass=f=330:width_type=q:w=8"
-        self.assertGreater(_loudness(out, 0.5, 1.2) - _loudness(out, 2.6, 1.2, song), 12)
+        # 20 LU and a ratio-8 duck left it 32 LU under as heard (inaudible); now it comes up in the pauses but
+        # stays clearly under the voice there, and dips further under words (the ducking test above)
+        self.assertGreater(_loudness(out, 0.5, 1.2) - _loudness(out, 2.6, 1.2, song), 6)
+        self.assertLess(_loudness(out, 0.5, 1.2) - _loudness(out, 2.6, 1.2, song), 16)  # and is heard
+
+    def test_a_profile_sets_how_loud_the_music_is(self):
+        (self.home / "studio/profiles").mkdir(parents=True, exist_ok=True)
+        (self.home / "studio/profiles/loud.yaml").write_text(
+            "extends: default\nelements:\n  sfx: off\n  music: auto\n  music_under: 8\n  music_duck: 2\n", encoding="utf-8")
+        loud = sound.plan(self.http, self.home, profile.load("loud", self.home), PROPS, "t")
+        self.assertEqual((loud.under, loud.duck), (8.0, 2.0))
+        quiet = sound.Plan(loud.cues, loud.music, (), under=16.0, duck=2.0)
+        song = "bandpass=f=330:width_type=q:w=8,bandpass=f=330:width_type=q:w=8"
+        a = sound.mix(self.home, self.voice, loud, 6.0, self.home / "loud.wav")
+        b = sound.mix(self.home, self.voice, quiet, 6.0, self.home / "quiet.wav")
+        self.assertAlmostEqual(_loudness(a, 2.6, 1.2, song) - _loudness(b, 2.6, 1.2, song), 8, delta=1.5)
 
     def test_the_director_can_leave_the_music_out(self):
         chosen = sound.plan(self.http, self.home, look(self.home, "m", "off", "auto"), PROPS, "t", "none")

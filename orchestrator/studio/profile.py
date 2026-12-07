@@ -102,7 +102,8 @@ SCHEMA: dict[str, dict[str, Callable[[str, Any], Any]]] = {
     "writing": {"format": _choice("explainer", "news", "how-it-works", "business-case", "hindi-explainer"),
                 "language": _choice("en", "hi", "hinglish"), "hooks": _texts, "humour": _text, "tone": _text,
                 "avoid": _texts, "examples": _texts, "seconds": _number(10, 180)},
-    "elements": {"music": USE, "music_query": _text, "sfx": USE, "broll": USE, "memes": USE,
+    "elements": {"music": USE, "music_query": _text, "music_under": _number(6, 30), "music_duck": _number(1, 10),
+                 "sfx": USE, "broll": USE, "memes": USE,
                  "scenes": _texts},
     # which renderer makes this page's videos, and the three.js reel's own settings (Path 1 ignores the rest)
     "render": {"engine": _choice("remotion", "reel"), "claude_via": _choice("", "handoff", "api", "auto"),

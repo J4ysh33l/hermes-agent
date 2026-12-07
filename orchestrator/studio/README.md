@@ -265,7 +265,7 @@ Profile `elements.sfx` / `elements.music`: `off`, `auto` or `always`.
   the profile's `elements.music_query` (default "lofi chill", bold "energetic electronic beat", paper "calm
   piano"), downloaded and added to `music.yaml` with its credit. Stock up and review with
   `python -m orchestrator.studio music fetch "calm piano" --count 5` and `... music list`; delete a line to stop
-  using a track. Every bed is brought to the same level (-33 LUFS) before ducking. The same video always gets the same track; it is looped or cut to
+  using a track. Every bed is set `elements.music_under` LU under the voice (default 12) and dips by a ratio of `elements.music_duck` (default 3) while you speak: about 19 LU under the words as heard, 12 in the pauses (it was 20 and 8: 32 LU under, inaudible on a phone). Lower `music_under` for louder music; under 9 it starts to cover words. The same video always gets the same track; it is looped or cut to
   the video, faded, and ducked under the voice (sidechain: it dips under words and comes back in pauses,
   measured >6 dB in the test). The credit goes into the job's notes, so it is in the Telegram message.
   Nothing to be had: no music (`always` says so in the notes).

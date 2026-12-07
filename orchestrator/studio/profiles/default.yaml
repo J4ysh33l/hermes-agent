@@ -58,6 +58,8 @@ writing:                    # for script → storyboard
 elements:                   # off | auto (only where it helps; never forced) | always
   music: auto
   music_query: lofi chill     # what to search Openverse for when your music library has nothing for this page
+  music_under: 12           # LU the music sits under the voice (lower = louder music; 9 starts to cover words)
+  music_duck: 3             # how hard it dips while you speak (1 = barely, 8 = almost gone)
   sfx: auto
   broll: auto
   memes: off

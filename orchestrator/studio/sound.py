@@ -58,12 +58,15 @@ EFFECTS: dict[str, tuple[str, float, float]] = {
 ON_TRANSITION = {"push": "whoosh", "whip": "whoosh", "zoom": "whoosh", "flash": "hit", "burn": "riser", "iris": "whoosh",
                  "clock": "riser", "blinds": "whoosh"}
 LEVEL = {"whoosh": -16.0, "hit": -14.0, "riser": -18.0, "pop": -18.0, "tick": -24.0}  # dB under full scale
-BED_UNDER = 20.0  # the music sits this many LU under the voice, before ducking (was a fixed -30 LUFS, tuned
-# for Kokoro near -18: under a -21 LUFS clone that left only 9 LU and the music swamped the words)
+BED_UNDER = 12.0  # the music sits this many LU under the voice, before ducking (was a fixed -30 LUFS, tuned
+# for Kokoro near -18: under a -21 LUFS clone that left only 9 LU and the music swamped the words). 20 with
+# a ratio-8 duck left it 32 LU under the voice as heard: inaudible on a phone. 12 with DUCK 3: ~19 LU under
+# while you speak, 12 in the pauses (measured on the GTA short). Per profile: elements.music_under / music_duck.
 RECENT = 4  # a track used by one of the last 4 videos is not used again while another one fits
 # The voice, made to carry: rumble out, presence (where consonants and energy live) up, levelled by a
 # gentle compressor so quiet words keep up with loud ones.
 VOICE_CHAIN = "highpass=f=80,equalizer=f=3200:t=q:w=1.0:g=3,acompressor=threshold=-22dB:ratio=3:attack=5:release=90:makeup=2"
+DUCK = 3.0  # the compressor ratio under words: 8 took the bed 12 dB further down (32 LU under, inaudible)
 SWELL_DB = 7.0  # how far the bed rises once the voice is done (an end card)
 MUSIC_SECONDS = (40, 420)  # a found track long enough to loop well, short enough to fetch quickly
 MUSIC_LICENCES = "cc0,pdm,by"
@@ -98,6 +101,8 @@ class Plan:
     notes: tuple[str, ...]  # the music's credit, or why there is none
     start: float = 0.0  # seconds into the track where the bed starts (rhythm.best_start: its strongest part)
     end: float | None = None  # where the bed has faded out (rhythm.last_beat); None = the video's end
+    under: float = 0.0  # LU the bed sits under the voice before ducking (elements.music_under); 0 = BED_UNDER
+    duck: float = 0.0  # how hard it dips under words (elements.music_duck, a compressor ratio); 0 = DUCK
 
 
 def _cut_cues(scenes: list[dict], motion: dict) -> list[Cue]:
@@ -311,7 +316,8 @@ def plan(http: Http, home: Path, look: Profile, props: dict[str, Any], title: st
     if track is None:
         return Plan(tuple(found), None, notes if elements["music"] == "always" or directed else ())
     used(home, track, title)
-    return Plan(tuple(found), track, notes)
+    return Plan(tuple(found), track, notes, under=float(elements.get("music_under") or 0),
+                duck=float(elements.get("music_duck") or 0))
 
 
 def _ffmpeg(args: list[str]) -> None:
@@ -324,10 +330,10 @@ def _ffmpeg(args: list[str]) -> None:
         raise AudioError(f"ffmpeg failed: {done.stderr.strip()[-300:]}")
 
 
-def _bed_gain(track: Path, voice: Path) -> float:
-    """dB that bring the track BED_UNDER under the voice (a silent track gets none)."""
+def _bed_gain(track: Path, voice: Path, under: float = 0.0) -> float:
+    """dB that bring the track ``under`` (BED_UNDER) LU under the voice (a silent track gets none)."""
     level, spoken = float(measure(track)["input_i"]), float(measure(voice)["input_i"])
-    target = (spoken if spoken > -70 else -18.0) - BED_UNDER
+    target = (spoken if spoken > -70 else -18.0) - (under or BED_UNDER)
     return 0.0 if level < -70 else max(-40.0, min(20.0, target - level))
 
 
@@ -355,9 +361,10 @@ def mix(home: Path, voice: Path, chosen: Plan, seconds: float, dst: Path, swell:
                    + ("silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,"
                       if not chosen.start else "")  # from its strongest part: no lead-in to trim
                    + f"atrim={chosen.start:.3f}:{chosen.start + seconds:.3f},asetpts=N/SR/TB,"
-                   f"volume={_bed_gain(chosen.music.path, voice):.2f}dB,afade=t=in:d={FADE_IN}[bed]",
+                   f"volume={_bed_gain(chosen.music.path, voice, chosen.under):.2f}dB,afade=t=in:d={FADE_IN}[bed]",
                    # dips while words are spoken (fast), comes back up gently in the pauses
-                   "[bed][vk]sidechaincompress=threshold=0.02:ratio=8:attack=10:release=450:knee=4[duck]",
+                   f"[bed][vk]sidechaincompress=threshold=0.05:ratio={chosen.duck or DUCK:g}:attack=15:release=500:"
+                   "knee=6[duck]",
                    f"[duck]anull{rise},afade=t=out:st={max(0.0, ending - FADE_OUT):.3f}:d={FADE_OUT}[ducked]"]
         voices, beds = "[vm]", [*beds, "[ducked]"]
     chains.append(f"{voices}{''.join(beds)}amix=inputs={1 + len(beds)}:duration=first:normalize=0[out]")
