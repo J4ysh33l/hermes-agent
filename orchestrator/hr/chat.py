@@ -154,6 +154,8 @@ Position: Data Analyst         (optional: else their job title in Microsoft 365)
 /hr terminate yes — each letter From the HR mailbox (cc as set), then that person's Microsoft 365 sign-in
 blocked and every session ended (mailbox kept; a letter that fails leaves that account on), and who to
 deactivate in Slack (your plan can't by API)
+/hr terminate yes keep — the same, but every account is left on (they work until their last day; you turn
+it off then)
 /hr terminate show · no (no gives its Ref.No back)
 Once, as a Microsoft 365 admin: python -m orchestrator.brief auth microsoft-admin
 Template: $HERMES_HOME/hr/templates/termination.docx (/hr sync pull fetches it). No model is used."""
@@ -1048,7 +1050,8 @@ def _term_text(saved: dict, minutes: int, today: date) -> str:
         else:
             lines.append(f"⚠️ Microsoft 365: {one['account_note']}")
         if end > today:
-            lines.append(f"⚠️ Their last day is {offer.long_date(end)}: with yes, their accounts go off today, before it.")
+            lines.append(f"⚠️ Their last day is {offer.long_date(end)}: with yes, their accounts go off today, "
+                         "before it (yes keep leaves them on).")
         if end < today:
             lines.append(f"⚠️ Their last day, {offer.long_date(end)}, has passed.")
         lines.append("File: " + Path(one["file"]).name)
@@ -1167,7 +1170,8 @@ def _term_test(ctx: Context, _arg: str) -> str:
                       *(f"❌ {f}" for f in failed)])
 
 
-def _term_yes(ctx: Context, _arg: str) -> str:
+def _term_yes(ctx: Context, arg: str) -> str:
+    keep = arg.strip().lower() in ("keep", "keep account", "keep accounts", "keep on")  # they still work till then
     saved = _term_saved(ctx)
     if saved is None:
         return f"No termination letter is waiting (one expires after {ctx.settings.preview_minutes} min)."
@@ -1184,7 +1188,10 @@ def _term_yes(ctx: Context, _arg: str) -> str:
         out.append(f"✅ {p['name']}: letter sent to {p['email']}{sender}.")
         slack.append(f"{p['name']}" + (f" ({(acc or {}).get('email') or p.get('work')})"
                                         if (acc or {}).get("email") or p.get("work") else ""))
-        if acc and acc["enabled"] == "yes":
+        if acc and acc["enabled"] == "yes" and keep:
+            out.append(f"   Microsoft 365: {acc['email']} left on (keep), so they can work until "
+                       f"{offer.long_date(date.fromisoformat(p['end']))}. Turn it off then: {ADMIN_CENTRE}")
+        elif acc and acc["enabled"] == "yes":
             try:
                 admin = admin or _admin_token(ctx)
                 graph.disable_account(ctx.http, admin, acc["id"])

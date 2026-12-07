@@ -181,6 +181,15 @@ class Flows(unittest.TestCase):
         self.assertIn("auth microsoft-admin", shown)
         self.assertEqual(self.turned_off(), 0)
 
+    def test_yes_keep_sends_the_letter_and_leaves_the_account_on_till_the_last_day(self):
+        shown = self.hr("terminate Rahul Sharma, 15/12/2026, rahul@gmail.com")
+        self.assertIn("yes keep leaves them on", shown)
+        done = self.hr("terminate yes keep")
+        self.assertIn("✅ Rahul Sharma: letter sent", done)
+        self.assertIn("rahul@co.com left on (keep), so they can work until 15 December 2026", done)
+        self.assertEqual(len(self.mails), 1)
+        self.assertEqual(self.turned_off(), 0)
+
     def test_several_people_each_letter_then_only_that_account(self):
         priya = {**RAHUL, "id": "u2", "displayName": "Priya Das", "mail": "priya@co.com",
                  "userPrincipalName": "priya@co.com", "jobTitle": ""}
