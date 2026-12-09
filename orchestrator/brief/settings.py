@@ -34,6 +34,27 @@ class Symbol:
 
 
 @dataclass(frozen=True)
+class Paper:
+    """A paper whose own top stories get a section of their own. ``order``: 'editors' (the feed is the
+    paper's ranked list, e.g. ET Top Stories) or 'coverage' (a latest-news feed: its stories the rest of the
+    press ran most widely come first). ``days``: how far back its stories count (7 for a weekly)."""
+
+    name: str
+    feed: str
+    count: int = 3
+    order: str = "editors"
+    days: float = 1.0
+
+
+TRUSTED_OUTLETS = (
+    "Reuters", "Bloomberg", "Mint", "Livemint", "Business Standard", "Moneycontrol", "The Hindu",
+    "Indian Express", "NDTV", "BBC", "Hindustan Times", "Times of India", "CNBC", "Financial Times",
+    "Wall Street Journal", "New York Times", "Washington Post", "The Guardian", "Inc42", "YourStory",
+    "TechCrunch", "The Verge", "Associated Press", "Economic Times", "Economist", "BusinessLine",
+)
+
+
+@dataclass(frozen=True)
 class ModelChoice:
     id: str
     json_mode: bool = True
@@ -67,7 +88,8 @@ class Prefs:
 class Settings:
     timezone: str = "Asia/Kolkata"
     lookback_hours: float = 26
-    top_items: int = 8  # news headlines
+    top_items: int = 12  # news headlines
+    candidates: int = 60  # scored stories sent to the model to choose the headlines from
     work_items: int = 15  # Slack and mail items summarised, across all their sections
     sources: frozenset[str] = frozenset(SOURCE_NAMES)
     topics: tuple[Topic, ...] = ()
@@ -89,6 +111,8 @@ class Settings:
     noise_subject_patterns: tuple[str, ...] = ()  # regexes; matching mail is dropped (one-time codes, links)
     muted_words: tuple[str, ...] = ()
     muted_senders: tuple[str, ...] = ()
+    trusted_outlets: tuple[str, ...] = TRUSTED_OUTLETS
+    papers: tuple[Paper, ...] = ()
     max_input_tokens: int = 12000
     models: tuple[ModelChoice, ...] = ()
     prefs: Prefs = field(default_factory=Prefs)
@@ -130,6 +154,14 @@ def _topic(raw: dict[str, Any]) -> Topic:
     )
 
 
+def _paper(raw: dict[str, Any]) -> Paper:
+    order = str(raw.get("order", "editors"))
+    if order not in ("editors", "coverage"):
+        raise ValueError(f"papers: order must be 'editors' or 'coverage', not {order!r} ({raw.get('name')})")
+    return Paper(name=str(raw["name"]), feed=str(raw["feed"]), count=int(raw.get("count", 3)), order=order,
+                 days=float(raw.get("days", 1)))
+
+
 def parse(raw: dict[str, Any], prefs: Prefs) -> Settings:
     gold = raw.get("gold") or {}
     slack = raw.get("slack") or {}
@@ -139,7 +171,8 @@ def parse(raw: dict[str, Any], prefs: Prefs) -> Settings:
     return Settings(
         timezone=str(raw.get("timezone", "Asia/Kolkata")),
         lookback_hours=float(raw.get("lookback_hours", 26)),
-        top_items=int(raw.get("top_items", 8)),
+        top_items=int(raw.get("top_items", 12)),
+        candidates=int(ranking.get("candidates", 60)),
         work_items=int(raw.get("work_items", 15)),
         sources=frozenset(n for n in SOURCE_NAMES if enabled.get(n, True)),
         topics=tuple(_topic(t) for t in raw.get("topics") or ()),
@@ -164,6 +197,8 @@ def parse(raw: dict[str, Any], prefs: Prefs) -> Settings:
         noise_subject_patterns=tuple(_regex(p) for p in _tuple(mail.get("noise_subject_patterns"))),
         muted_words=tuple(s.lower() for s in _tuple(raw.get("muted_words"))),
         muted_senders=tuple(s.lower() for s in _tuple(raw.get("muted_senders"))),
+        trusted_outlets=_tuple(raw["trusted_outlets"]) if "trusted_outlets" in raw else TRUSTED_OUTLETS,
+        papers=tuple(_paper(p) for p in raw.get("papers") or ()),
         max_input_tokens=int(ranking.get("max_input_tokens", 12000)),
         models=tuple(ModelChoice(str(m["id"]), bool(m.get("json_mode", True))) for m in ranking.get("models") or ()),
         prefs=prefs,

@@ -23,6 +23,9 @@ INSTRUCTIONS = """You write a busy founder's 8am brief (Mumbai, India). It has t
 "news": the {n} most important news items, by these interests and weights: {topics}.
 "work": up to {w} Slack, Gmail and Outlook items worth reading, most important first. Items that need
 a reply, a decision or carry a deadline come first. Slack groups, by weight: {groups}.
+A news detail may open with [N outlets] (how many outlets ran that story today) and/or [in X's top
+stories] (that paper's editors ranked it). Wider coverage and an editors' pick usually mean bigger news:
+weigh them with the interests above, but a story that matters to this reader beats a merely popular one.
 Skip routine notifications, automated alerts that need no action, and duplicates of the same story.
 Each line: one sentence, max 22 words, what it is and why it matters. Do not start with or repeat the
 sender's name; the brief shows it next to the line.

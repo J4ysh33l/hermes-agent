@@ -5,7 +5,7 @@
 
 timezone: Asia/Kolkata
 lookback_hours: 26          # first run (or after a gap): how far back to read
-top_items: 8                # news headlines (the only items with links)
+top_items: 12               # news headlines (the only items with links)
 work_items: 15              # Slack, Gmail and Outlook items summarised; /brief more shows everything
 
 # Which sources run. A source with no credentials is reported as "not set up", never silently skipped.
@@ -16,6 +16,25 @@ sources:
   news: true
   markets: true
 
+# ---------------------------------------------------------------- your papers
+# "From your papers": each paper's own top stories, a few lines of their own under the headlines.
+# order: editors  = the feed is the paper's ranked list (ET Top Stories, The Economist's Leaders)
+# order: coverage = a latest-news feed with no ranked list (BusinessLine): its stories the rest of
+#                   the press ran most widely come first.
+# An editors' pick also lifts that story's score for the main headlines.
+papers:
+  - {name: ET, feed: "https://economictimes.indiatimes.com/rssfeedstopstories.cms", count: 3, order: editors}
+  - {name: BusinessLine, feed: "https://www.thehindubusinessline.com/feeder/default.rss", count: 3, order: coverage}
+  - {name: The Economist, feed: "https://www.economist.com/leaders/rss.xml", count: 2, order: editors, days: 7}
+
+# How headlines are picked: every headline of the day is grouped into stories, and each story is scored
+# by script (no model): how many outlets ran it, an editors' pick in one of your papers, the outlet
+# (your feeds, your papers and these well-known names count in full, an unknown site found by a search
+# counts half), the topic's weight and keywords, and a gentle fade over the day. The best
+# ranking.candidates stories go to the model, which picks top_items of them. Leave out to use the
+# built-in list (Reuters, Bloomberg, Mint, Business Standard, The Hindu, Indian Express, ...).
+# trusted_outlets: [Reuters, Bloomberg, Mint, Business Standard]
+
 # ---------------------------------------------------------------- news topics
 # Every feed URL below answered with items on 2026-11-22; the markets and politics outlets after The
 # Hindu, and The Economist's sections, on 2026-11-29. The Economist publishes mostly on Thursdays, so its
@@ -24,6 +43,7 @@ sources:
 # Each topic is read from Google News RSS searches (last 24 h, India edition) and/or publisher
 # RSS feeds. hacker_news: true also pulls Hacker News top stories that match the keywords.
 # weight: 1 = normal, 2 = favour it when ranking, 0.5 = only if it is big.
+# per_run: this topic's best stories that always reach the model, however the other topics score.
 topics:
   - name: AI and tech
     weight: 1.5
@@ -142,6 +162,7 @@ muted_senders: []
 # `python -m orchestrator.brief models` (lists what your key can call).
 ranking:
   max_input_tokens: 12000     # keeps Gemma 4 (16K tokens/minute) usable as the last fallback
+  candidates: 60              # scored stories the model chooses the headlines from
   models:
     - {id: gemini-3.1-flash-lite, json_mode: true}
     - {id: gemini-3.5-flash-lite, json_mode: true}

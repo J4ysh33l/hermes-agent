@@ -8,9 +8,10 @@ from zoneinfo import ZoneInfo
 
 from .items import Item, Markets, Quote, SourceResult
 
-ICONS = {"slack": "💬", "gmail": "✉️", "outlook": "📧", "news": "📰"}
+ICONS = {"slack": "💬", "gmail": "✉️", "outlook": "📧", "news": "📰", "papers": "🗞"}
 WORK_SOURCES = ("gmail", "outlook", "slack")
-SOURCE_LABELS = {"slack": "Slack", "gmail": "Gmail", "outlook": "Outlook", "news": "News", "markets": "Markets"}
+SOURCE_LABELS = {"slack": "Slack", "gmail": "Gmail", "outlook": "Outlook", "news": "News", "markets": "Markets",
+                 "papers": "Papers"}
 PRIVATE_SHOWN = 8
 TELEGRAM_BUDGET = 4000  # one message is 4096 characters of visible text
 MARKUP = re.compile(r"\*\*|(?<!\w)_|_(?!\w)")
@@ -152,18 +153,27 @@ def _news_section(picked: list[Item], lines: dict[str, str], rest: list[Item]) -
     return out
 
 
+def _papers_section(papers: list[Item]) -> list[str]:
+    """Each paper's own top stories, headline as the paper wrote it (no model line: no extra cost)."""
+    if not papers:
+        return []
+    return ["", f"**{ICONS['papers']} From your papers**",
+            *(f"• {plain(i.where)}: {plain(i.title)}" for i in papers)]
+
+
 def brief_text(
     *, day: datetime, ranked: list[Item], lines: dict[str, str], rest: list[Item], markets: Markets | None,
     results: list[SourceResult], model: str, tz: ZoneInfo, private: list[Item] | None = None,
-    slack_order: tuple[str, ...] = (),
+    slack_order: tuple[str, ...] = (), papers: list[Item] | None = None,
 ) -> str:
-    """Sections in a fixed order: Markets, Gmail (by account), Outlook, Slack (by group), News.
+    """Sections in a fixed order: Markets, Gmail (by account), Outlook, Slack (by group), News, From your papers.
     No links: they cost space; the saved edition keeps every URL for when one is asked for. The brief
     is one Telegram message: past TELEGRAM_BUDGET the lowest-ranked work items, then headlines,
     move into the '+N more' counts."""
     picked, overflow = list(ranked), list(rest)
     while True:
-        text = _compose(day, picked, lines, overflow, markets, results, model, tz, private or [], slack_order)
+        text = _compose(day, picked, lines, overflow, markets, results, model, tz, private or [], slack_order,
+                        papers or [])
         if visible_length(text) <= TELEGRAM_BUDGET or not picked:
             return text
         cut = next((i for i in reversed(picked) if i.source != "news"), picked[-1])
@@ -178,7 +188,7 @@ def visible_length(text: str) -> int:
 
 def _compose(day: datetime, picked: list[Item], lines: dict[str, str], rest: list[Item], markets: Markets | None,
              results: list[SourceResult], model: str, tz: ZoneInfo, private: list[Item],
-             slack_order: tuple[str, ...]) -> str:
+             slack_order: tuple[str, ...], papers: list[Item]) -> str:
     out = [f"**Morning brief · {day.strftime('%a %d %b')}**"]
     if markets and (markets.quotes or markets.india_gold):
         out += [""] + markets_block(markets, tz)
@@ -186,6 +196,7 @@ def _compose(day: datetime, picked: list[Item], lines: dict[str, str], rest: lis
     for source in WORK_SOURCES:
         body += _work_section(source, picked, lines, private, rest, slack_order)
     body += _news_section(picked, lines, rest)
+    body += _papers_section(papers)
     out += body or ["", "Nothing new since the last brief."]
     if rest:
         out += ["", f"{len(rest)} more new items. Full list: /brief more"]

@@ -1,0 +1,199 @@
+"""Which news stories are worth the model's attention: scored by script, before the one model call.
+
+A day brings ~1,500 headlines. They used to be cut to each topic's newest ``per_run`` before the model saw
+them, so a 7 am RBI decision could lose its place to six smaller stories filed after it, and a stray site
+from a Google News search took a slot as easily as your own papers. Now every headline is grouped into
+stories and each story is scored on signals that need no model:
+
+- **Coverage**: how many different outlets ran the same story (grouped by shared words in the headline).
+  The strongest single sign of a big story. It counts every outlet Google News and your feeds return,
+  not only your papers, so two papers that cover different worlds (ET's markets, BusinessLine's
+  economy) each still lift the stories the rest of the press is also running.
+- **Editors' picks**: a story in one of your papers' own top-stories lists (``papers:`` with
+  ``order: editors``, e.g. ET's Top Stories, The Economist's Leaders) counts as its editors ranked it.
+- **Source**: your papers and feeds, and well-known outlets (``trusted_outlets``), count in full; an
+  unknown site found by a search counts half, so it needs wider coverage to make the list.
+- **Your interests**: the topic's weight, and a lift for a headline with one of its keywords.
+- **Freshness**: a gentle fade over the day, never "newest first".
+
+The best ``candidates`` stories go to the model (each topic keeps its best ``per_run``), one headline
+per story (from its most trusted outlet), marked with how widely it ran. The model makes the final call.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from dataclasses import dataclass, field
+
+from .items import Item
+from .settings import Settings
+
+STOP = frozenset("""a an the and or but of to in on for with at by from as is are was were be been has have had
+it its this that these those over after before into about up down out new says said say amid vs via will
+can could may might not no more most than then so just also how why what who when where which while
+live updates update today news report reports set sets get gets make makes top big""".split())
+SAME_STORY = 0.5  # share of the smaller headline's words two headlines must share to be one story
+MIN_SHARED = 3  # and at least this many words
+TOPIC_FLOOR = 3  # a topic with no per_run (a followed one) keeps this many candidates
+UNTRUSTED = 0.5
+EDITORS_PICK = 1.6
+KEYWORD = 1.25
+DAY = 86400.0
+
+
+def words(title: str) -> frozenset[str]:
+    return frozenset(w for w in re.findall(r"[a-z0-9]+", title.lower()) if len(w) > 2 and w not in STOP)
+
+
+def outlet_key(item: Item) -> str:
+    return re.sub(r"^(www\.|feeds\.)|\.(com|in|co\.in|org|net|co\.uk)$|[^a-z0-9]", "", item.where.lower())
+
+
+@dataclass
+class Story:
+    items: list[Item] = field(default_factory=list)
+    words: frozenset[str] = frozenset()
+    score: float = 0.0
+    picked_by: str = ""  # the paper whose editors listed it
+
+    @property
+    def outlets(self) -> set[str]:
+        return {outlet_key(i) for i in self.items if i.where}
+
+    @property
+    def topic(self) -> str:
+        return self.items[0].topic
+
+
+def same(a: frozenset[str], b: frozenset[str]) -> bool:
+    """Two headlines about the same thing: enough shared words, by the shorter one's length."""
+    shared = len(a & b)
+    return shared >= MIN_SHARED and shared >= SAME_STORY * min(len(a), len(b))
+
+
+def group(items: list[Item]) -> list[Story]:
+    """Headlines about the same thing, together. Greedy, in the order given: a headline joins the first
+    story it shares enough words with (an index by word keeps this fast for a day's 1,500)."""
+    stories: list[Story] = []
+    index: dict[str, list[int]] = {}
+    for item in items:
+        mine = words(item.title)
+        if not mine:
+            continue
+        seen: set[int] = set()
+        home = None
+        for w in mine:
+            for n in index.get(w, ()):
+                if n not in seen:
+                    seen.add(n)
+                    if same(mine, stories[n].words):
+                        home = n
+                        break
+            if home is not None:
+                break
+        if home is None:
+            stories.append(Story([item], mine))
+            home = len(stories) - 1
+        else:
+            stories[home].items.append(item)
+        for w in mine:
+            if home not in index.setdefault(w, []):
+                index[w].append(home)
+    return stories
+
+
+def _trusted(settings: Settings) -> set[str]:
+    names = {re.sub(r"[^a-z0-9]", "", n.lower()) for n in settings.trusted_outlets}
+    sites = {re.sub(r"^(www\.|feeds\.)|\.(com|in|co\.in|org|net|co\.uk)$|[^a-z0-9]", "",
+                    f.split("/")[2].lower()) for t in settings.all_topics() for f in t.feeds if f.count("/") >= 2}
+    papers = {re.sub(r"[^a-z0-9]", "", p.name.lower()) for p in settings.papers}
+    return {n for n in names | sites | papers if n}
+
+
+def score(stories: list[Story], settings: Settings, now: float, editors: list[Item] | None = None) -> None:
+    """Fills each story's score (and picked_by). ``editors``: the headlines in your papers' own
+    top-stories lists (``where`` is the paper); a story with the same headline words is their pick."""
+    picks = [(words(i.title), i.where) for i in editors or ()]
+    trusted = _trusted(settings)
+    weights = {t.name: t.weight for t in settings.all_topics()}
+    keywords = {t.name: {k.lower() for k in t.keywords} for t in settings.all_topics()}
+    for story in stories:
+        outlets = story.outlets or {""}
+        trust = 1.0 if any(o in trusted or any(t in o or o in t for t in trusted if len(t) > 4) for o in outlets) \
+            else UNTRUSTED
+        newest = max(i.ts for i in story.items) or now
+        fresh = max(0.4, 1 - 0.5 * max(0.0, now - newest) / DAY)
+        topic = story.topic
+        lift = KEYWORD if keywords.get(topic) and story.words & keywords[topic] else 1.0
+        story.picked_by = next((paper for w, paper in picks if same(story.words, w)), "")
+        pick = EDITORS_PICK if story.picked_by else 1.0
+        story.score = round(weights.get(topic, 1.0) * (1 + math.log2(len(outlets))) * trust * fresh * lift * pick, 4)
+
+
+def lead(story: Story, trusted: set[str]) -> Item:
+    """The headline that stands for the story: from a trusted outlet if it has one, the newest among them."""
+    good = [i for i in story.items if outlet_key(i) in trusted] or story.items
+    return max(good, key=lambda i: i.ts)
+
+
+def marked(story: Story, item: Item) -> Item:
+    """The item as the model sees it: how widely it ran, first in its detail."""
+    count = len(story.outlets)
+    if count < 2 and not story.picked_by:
+        return item
+    parts = [f"{count} outlets"] if count > 1 else []
+    parts += [f"in {story.picked_by}'s top stories"] if story.picked_by else []
+    note = "[" + ", ".join(parts) + "] "
+    return Item(**{**item.__dict__, "snippet": (note + item.snippet)[:240]})
+
+
+def pick(news: list[Item], settings: Settings, now: float,
+         editors: list[Item] | None = None) -> tuple[list[Item], list[Story]]:
+    """(the candidates for the model, best first; every story, scored and sorted). Each topic's best
+    ``per_run`` go first so no topic disappears, then the best of the rest
+    up to ``settings.candidates``."""
+    stories = group(news)
+    score(stories, settings, now, editors)
+    stories.sort(key=lambda s: s.score, reverse=True)
+    trusted = _trusted(settings)
+    floors = {t.name: t.per_run for t in settings.all_topics()}
+    chosen: list[Story] = []
+    by_topic: dict[str, int] = {}
+    for story in stories:
+        if by_topic.get(story.topic, 0) < floors.get(story.topic, TOPIC_FLOOR):
+            chosen.append(story)
+            by_topic[story.topic] = by_topic.get(story.topic, 0) + 1
+    taken = set(map(id, chosen))
+    for story in stories:
+        if len(chosen) >= settings.candidates:
+            break
+        if id(story) not in taken:
+            chosen.append(story)
+    chosen.sort(key=lambda s: s.score, reverse=True)
+    return [marked(s, lead(s, trusted)) for s in chosen], stories
+
+
+def from_papers(papers: dict[str, list[Item]], settings: Settings, stories: list[Story],
+                skip: list[Item]) -> list[Item]:
+    """The "From your papers" lines: each paper's top ``count`` stories, leaving out any already among the
+    headlines (``skip``). An editors' list keeps the paper's own order; a latest-news feed is ordered by
+    how many outlets ran each story (then newest)."""
+    taken = [words(i.title) for i in skip]
+    out: list[Item] = []
+    for paper in settings.papers:
+        items = [i for i in papers.get(paper.name, []) if not any(same(words(i.title), w) for w in taken)]
+        if paper.order == "coverage":
+            def reach(item: Item) -> int:
+                mine = words(item.title)
+                return max((len(s.outlets) for s in stories if same(mine, s.words)), default=1)
+            items.sort(key=lambda i: (reach(i), i.ts), reverse=True)
+        shown: list[Item] = []
+        for item in items:
+            if len(shown) >= paper.count:
+                break
+            if not any(same(words(item.title), words(s.title)) for s in shown):
+                shown.append(item)
+        taken += [words(i.title) for i in shown]
+        out += shown
+    return out

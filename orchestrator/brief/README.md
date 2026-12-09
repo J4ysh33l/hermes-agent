@@ -13,14 +13,24 @@ space: every URL is kept in the saved edition for when you ask. `/brief more` li
                Yahoo Finance: indices, India VIX, US 10Y, USD/INR, gold; IBJA India gold scripts
   2. filter    drop seen, newsletters, one-time codes, sign-in/security notices, muted;  scripts
                money/HR mail listed, not sent;
-               cap news per topic; fit everything into ~11k tokens
+               news grouped into stories and scored (see below); fit everything into ~11k tokens
   3. rank      ONE call: Gemini 3.1 Flash-Lite → 3.5 Flash-Lite → Gemma 4               model
                (no call at all when nothing new; unranked list if every model fails)
-  4. render    Markets, Gmail, Outlook, Slack, News sections + what failed;             scripts
+  4. render    Markets, Gmail, Outlook, Slack, News, From your papers + what failed;    scripts
                lowest-ranked work items fold into "+N more" past one Telegram message
   5. save      editions/YYYY-MM-DD.{json,txt}; seen ids; per-source watermarks          scripts
   stdout → Hermes delivers it to Telegram
 ```
+
+**Which headlines.** A day brings ~1,500 headlines, far too many for one free model call, so a script
+scores them first (`score.py`, no model): headlines are grouped into stories by shared words, and each
+story scores on how many outlets ran it, an editors' pick in one of your papers (`papers:` with
+`order: editors`), the outlet (your feeds and papers and `trusted_outlets` in full, an unknown site
+half), the topic's weight and keywords, and a gentle fade over the day. Each topic's best `per_run`
+stories, then the best of the rest up to `ranking.candidates` (60), go to the model marked "[N outlets,
+in ET's top stories]"; it picks `top_items` (12). **From your papers** adds each paper's own top
+`count` stories, headline only, leaving out any already in the headlines: ET's and The Economist's in
+their editors' order, BusinessLine's (no ranked feed) by how widely the press ran them.
 
 A failing source never stops the brief: it is named at the bottom ("🔑 … needs a new login" for
 an expired credential, "⚠️ … not included" otherwise) and is read again from its old watermark

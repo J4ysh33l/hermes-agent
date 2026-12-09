@@ -12,7 +12,7 @@ from datetime import datetime
 
 from ..items import Item, SourceError
 from ..net import Http, HttpError
-from ..settings import Topic
+from ..settings import Paper, Topic
 
 GOOGLE_NEWS = "https://news.google.com/rss/search"
 HN_TOP = "https://hacker-news.firebaseio.com/v0/topstories.json"
@@ -125,12 +125,21 @@ def fetch_topic(http: Http, topic: Topic, since: float) -> tuple[list[Item], lis
 
 
 def _dedupe_titles(items: list[Item]) -> list[Item]:
-    """The same story arrives from several feeds and queries; keep its first (newest) copy."""
+    """The same article arrives from several feeds and queries; keep its first (newest) copy. Copies from
+    different outlets stay: how many outlets ran a story is what scores it (see score.py)."""
     seen: set[str] = set()
     out = []
     for item in items:
-        key = " ".join(re.findall(r"[a-z0-9]+", item.title.lower())[:8])
+        key = item.where.lower() + "|" + " ".join(re.findall(r"[a-z0-9]+", item.title.lower())[:8])
         if key not in seen:
             seen.add(key)
             out.append(item)
     return out
+
+
+def fetch_paper(http: Http, paper: Paper, now: float) -> list[Item]:
+    """A paper's feed in its own order (for an editors' list, that order is the ranking), within
+    ``paper.days``. Raises SourceError or HttpError."""
+    since = now - paper.days * 86400
+    items = parse_feed(http.request("GET", paper.feed).text(), paper.name)
+    return [i.with_topic(paper.name) for i in items if i.ts == 0 or i.ts >= since]
