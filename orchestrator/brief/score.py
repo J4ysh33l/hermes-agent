@@ -75,13 +75,31 @@ class Story:
         return max(counts, key=lambda t: counts[t])
 
 
-def same(a: frozenset[str], b: frozenset[str]) -> bool:
-    """Two headlines about the same thing: enough shared words, by the shorter one's length."""
-    shared = len(a & b)
-    return shared >= MIN_SHARED and shared >= SAME_STORY * min(len(a), len(b))
+Rarity = dict[str, float]
 
 
-def group(items: list[Item]) -> list[Story]:
+def rarity(items: list[Item]) -> Rarity:
+    """How telling each headline word is today: log(headlines / headlines with it). 'Sensex', 'raises',
+    'million' are in dozens of the day's headlines and say little; 'encryption' or 'Megaspeed' say a lot."""
+    df: dict[str, int] = {}
+    for item in items:
+        for w in words(item.title):
+            df[w] = df.get(w, 0) + 1
+    n = max(len(items), 2)
+    return {w: math.log(n / c) for w, c in df.items()}
+
+
+def same(a: frozenset[str], b: frozenset[str], rare: Rarity | None = None) -> bool:
+    """Two headlines about the same thing: at least MIN_SHARED shared words, and the shared words carry
+    SAME_STORY of the shorter headline's weight (each word weighted by its rarity today, when known)."""
+    shared = a & b
+    if len(shared) < MIN_SHARED:
+        return False
+    weight = (lambda w: rare.get(w, 1.0)) if rare else (lambda w: 1.0)
+    return sum(map(weight, shared)) >= SAME_STORY * min(sum(map(weight, a)), sum(map(weight, b)))
+
+
+def group(items: list[Item], rare: Rarity | None = None) -> list[Story]:
     """Headlines about the same thing, together. Greedy, in the order given: a headline joins the first
     story it shares enough words with (an index by word keeps this fast for a day's 1,500)."""
     stories: list[Story] = []
@@ -96,7 +114,7 @@ def group(items: list[Item]) -> list[Story]:
             for n in index.get(w, ()):
                 if n not in seen:
                     seen.add(n)
-                    if any(same(mine, m) for m in stories[n].members):
+                    if any(same(mine, m, rare) for m in stories[n].members):
                         home = n
                         break
             if home is not None:
@@ -121,7 +139,8 @@ def _trusted(settings: Settings) -> set[str]:
     return {n for n in names | sites | papers if n}
 
 
-def score(stories: list[Story], settings: Settings, now: float, editors: list[Item] | None = None) -> None:
+def score(stories: list[Story], settings: Settings, now: float, editors: list[Item] | None = None,
+          rare: Rarity | None = None) -> None:
     """Fills each story's score (and picked_by). ``editors``: the headlines in your papers' own
     top-stories lists (``where`` is the paper); a story with the same headline words is their pick."""
     picks = [(words(i.title), i.where) for i in editors or ()]
@@ -136,7 +155,7 @@ def score(stories: list[Story], settings: Settings, now: float, editors: list[It
         fresh = max(0.4, 1 - 0.5 * max(0.0, now - newest) / DAY)
         topic = story.topic
         lift = KEYWORD if keywords.get(topic) and story.words & keywords[topic] else 1.0
-        story.picked_by = next((paper for w, paper in picks if any(same(m, w) for m in story.members)), "")
+        story.picked_by = next((paper for w, paper in picks if any(same(m, w, rare) for m in story.members)), "")
         pick = EDITORS_PICK if story.picked_by else 1.0
         story.score = round(weights.get(topic, 1.0) * (1 + math.log2(len(outlets))) * trust * fresh * lift * pick, 4)
 
@@ -163,8 +182,9 @@ def pick(news: list[Item], settings: Settings, now: float,
     """(the candidates for the model, best first; every story, scored and sorted). Each topic's best
     ``per_run`` go first so no topic disappears, then the best of the rest
     up to ``settings.candidates``."""
-    stories = group(news)
-    score(stories, settings, now, editors)
+    rare = rarity(news)
+    stories = group(news, rare)
+    score(stories, settings, now, editors, rare)
     stories.sort(key=lambda s: s.score, reverse=True)
     trusted = _trusted(settings)
     floors = {t.name: t.per_run for t in settings.all_topics()}
@@ -189,20 +209,22 @@ def from_papers(papers: dict[str, list[Item]], settings: Settings, stories: list
     """The "From your papers" lines: each paper's top ``count`` stories, leaving out any already among the
     headlines (``skip``). An editors' list keeps the paper's own order; a latest-news feed is ordered by
     how many outlets ran each story (then newest)."""
+    rare = rarity([i for s in stories for i in s.items]) if stories else None
     taken = [words(i.title) for i in skip]
     out: list[Item] = []
     for paper in settings.papers:
-        items = [i for i in papers.get(paper.name, []) if not any(same(words(i.title), w) for w in taken)]
+        items = [i for i in papers.get(paper.name, []) if not any(same(words(i.title), w, rare) for w in taken)]
         if paper.order == "coverage":
             def reach(item: Item) -> int:
                 mine = words(item.title)
-                return max((len(s.outlets) for s in stories if any(same(mine, m) for m in s.members)), default=1)
+                return max((len(s.outlets) for s in stories if any(same(mine, m, rare) for m in s.members)),
+                           default=1)
             items.sort(key=lambda i: (reach(i), i.ts), reverse=True)
         shown: list[Item] = []
         for item in items:
             if len(shown) >= paper.count:
                 break
-            if not any(same(words(item.title), words(s.title)) for s in shown):
+            if not any(same(words(item.title), words(s.title), rare) for s in shown):
                 shown.append(item)
         taken += [words(i.title) for i in shown]
         out += shown
