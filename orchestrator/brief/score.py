@@ -33,7 +33,7 @@ STOP = frozenset("""a an the and or but of to in on for with at by from as is ar
 it its this that these those over after before into about up down out new says said say amid vs via will
 can could may might not no more most than then so just also how why what who when where which while
 live updates update today news report reports set sets get gets make makes top big""".split())
-SAME_STORY = 0.5  # share of the smaller headline's words two headlines must share to be one story
+SAME_STORY = 0.4  # share of the smaller headline's words two headlines must share to be one story
 MIN_SHARED = 3  # and at least this many words
 TOPIC_FLOOR = 3  # a topic with no per_run (a followed one) keeps this many candidates
 UNTRUSTED = 0.5
@@ -43,7 +43,10 @@ DAY = 86400.0
 
 
 def words(title: str) -> frozenset[str]:
-    return frozenset(w for w in re.findall(r"[a-z0-9]+", title.lower()) if len(w) > 2 and w not in STOP)
+    """Headline words that carry meaning; a two-letter acronym (AI, US, EU) counts, 'in' or 'to' does not."""
+    caps = {w.lower() for w in re.findall(r"\b[A-Z]{2}\b", title)}
+    return frozenset(w for w in re.findall(r"[a-z0-9]+", title.lower())
+                     if (len(w) > 2 or w in caps) and w not in STOP)
 
 
 def outlet_key(item: Item) -> str:
@@ -53,7 +56,8 @@ def outlet_key(item: Item) -> str:
 @dataclass
 class Story:
     items: list[Item] = field(default_factory=list)
-    words: frozenset[str] = frozenset()
+    words: frozenset[str] = frozenset()  # the first headline's
+    members: list[frozenset[str]] = field(default_factory=list)  # every headline's, to match against
     score: float = 0.0
     picked_by: str = ""  # the paper whose editors listed it
 
@@ -63,7 +67,12 @@ class Story:
 
     @property
     def topic(self) -> str:
-        return self.items[0].topic
+        """The topic most of its headlines came in under (a gold-price story found by a politics search
+        is still a markets story when the markets feeds ran it more)."""
+        counts: dict[str, int] = {}
+        for i in self.items:
+            counts[i.topic] = counts.get(i.topic, 0) + 1
+        return max(counts, key=lambda t: counts[t])
 
 
 def same(a: frozenset[str], b: frozenset[str]) -> bool:
@@ -87,16 +96,17 @@ def group(items: list[Item]) -> list[Story]:
             for n in index.get(w, ()):
                 if n not in seen:
                     seen.add(n)
-                    if same(mine, stories[n].words):
+                    if any(same(mine, m) for m in stories[n].members):
                         home = n
                         break
             if home is not None:
                 break
         if home is None:
-            stories.append(Story([item], mine))
+            stories.append(Story([item], mine, [mine]))
             home = len(stories) - 1
         else:
             stories[home].items.append(item)
+            stories[home].members.append(mine)
         for w in mine:
             if home not in index.setdefault(w, []):
                 index[w].append(home)
@@ -126,7 +136,7 @@ def score(stories: list[Story], settings: Settings, now: float, editors: list[It
         fresh = max(0.4, 1 - 0.5 * max(0.0, now - newest) / DAY)
         topic = story.topic
         lift = KEYWORD if keywords.get(topic) and story.words & keywords[topic] else 1.0
-        story.picked_by = next((paper for w, paper in picks if same(story.words, w)), "")
+        story.picked_by = next((paper for w, paper in picks if any(same(m, w) for m in story.members)), "")
         pick = EDITORS_PICK if story.picked_by else 1.0
         story.score = round(weights.get(topic, 1.0) * (1 + math.log2(len(outlets))) * trust * fresh * lift * pick, 4)
 
@@ -171,7 +181,7 @@ def pick(news: list[Item], settings: Settings, now: float,
         if id(story) not in taken:
             chosen.append(story)
     chosen.sort(key=lambda s: s.score, reverse=True)
-    return [marked(s, lead(s, trusted)) for s in chosen], stories
+    return [marked(s, lead(s, trusted).with_topic(s.topic)) for s in chosen], stories
 
 
 def from_papers(papers: dict[str, list[Item]], settings: Settings, stories: list[Story],
@@ -186,7 +196,7 @@ def from_papers(papers: dict[str, list[Item]], settings: Settings, stories: list
         if paper.order == "coverage":
             def reach(item: Item) -> int:
                 mine = words(item.title)
-                return max((len(s.outlets) for s in stories if same(mine, s.words)), default=1)
+                return max((len(s.outlets) for s in stories if any(same(mine, m) for m in s.members)), default=1)
             items.sort(key=lambda i: (reach(i), i.ts), reverse=True)
         shown: list[Item] = []
         for item in items:
