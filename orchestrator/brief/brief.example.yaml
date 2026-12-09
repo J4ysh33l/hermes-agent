@@ -33,6 +33,7 @@ topics:
       - https://www.theverge.com/rss/index.xml
       - https://feeds.arstechnica.com/arstechnica/index
       - https://www.economist.com/science-and-technology/rss.xml
+      - https://www.thehindubusinessline.com/info-tech/feeder/default.rss
     hacker_news: true
     keywords: [ai, llm, gpt, claude, gemini, openai, anthropic, nvidia, model, chip, robot]
     per_run: 10
@@ -44,6 +45,7 @@ topics:
       - https://inc42.com/feed/
       - https://yourstory.com/feed
       - https://economictimes.indiatimes.com/tech/rssfeeds/13357270.cms
+      - https://www.thehindubusinessline.com/companies/feeder/default.rss
       - https://techcrunch.com/feed/
     per_run: 8
 
@@ -57,6 +59,8 @@ topics:
       - https://feeds.bbci.co.uk/news/business/rss.xml
       - https://www.economist.com/finance-and-economics/rss.xml
       - https://www.economist.com/business/rss.xml
+      - https://www.thehindubusinessline.com/markets/feeder/default.rss
+      - https://www.thehindubusinessline.com/economy/feeder/default.rss
     per_run: 6
 
   - name: Politics and policy
