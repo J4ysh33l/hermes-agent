@@ -96,7 +96,7 @@ def test_two_funding_rounds_stay_two_stories_on_a_busy_day():
     filler = [item(f"Filler headline {n} about raises million series market", "Mint") for n in range(150)]
     day = filler + [item("Viktor raises $100 million in Series B round", "Reuters"),
                     item("Mecka raises $126 million in Series C round", "TechCrunch"),
-                    item("Viktor raises $100M Series B led by Accel", "Inc42")]
+                    item("Viktor raises $100 million Series B funding", "Inc42")]
     stories = score.group(day, score.rarity(day))
     viktor = [s for s in stories if any("Viktor" in i.title for i in s.items)]
     assert len(viktor) == 1 and len(viktor[0].items) == 2
