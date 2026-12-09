@@ -35,6 +35,11 @@ can could may might not no more most than then so just also how why what who whe
 live updates update today news report reports set sets get gets make makes top big""".split())
 SAME_STORY = 0.4  # share of the smaller headline's words two headlines must share to be one story
 MIN_SHARED = 3  # and at least this many words
+DISTINCT = 0.01  # a word in at most 1% of the day's headlines (a name, 'encryption'): headlines of one
+# story share at least one, so "Viktor raises $100M" and "Mecka raises $126M" stay two stories
+NEAR_COPY = 0.8  # headlines sharing this much of their words are one story, however common the words
+ANCHORS = 3  # a headline joins a story by matching one of its first few headlines, so one loose match cannot
+# chain a story into its neighbours (every "X raises $100M" round into one)
 TOPIC_FLOOR = 3  # a topic with no per_run (a followed one) keeps this many candidates
 UNTRUSTED = 0.5
 EDITORS_PICK = 1.6
@@ -75,7 +80,10 @@ class Story:
         return max(counts, key=lambda t: counts[t])
 
 
-Rarity = dict[str, float]
+@dataclass(frozen=True)
+class Rarity:
+    weight: dict[str, float]  # log(headlines / headlines with the word)
+    cut: float  # the weight of a distinctive word (in at most DISTINCT of the headlines, or in two)
 
 
 def rarity(items: list[Item]) -> Rarity:
@@ -86,7 +94,7 @@ def rarity(items: list[Item]) -> Rarity:
         for w in words(item.title):
             df[w] = df.get(w, 0) + 1
     n = max(len(items), 2)
-    return {w: math.log(n / c) for w, c in df.items()}
+    return Rarity({w: math.log(n / c) for w, c in df.items()}, math.log(n / max(2.0, DISTINCT * n)))
 
 
 def same(a: frozenset[str], b: frozenset[str], rare: Rarity | None = None) -> bool:
@@ -95,7 +103,10 @@ def same(a: frozenset[str], b: frozenset[str], rare: Rarity | None = None) -> bo
     shared = a & b
     if len(shared) < MIN_SHARED:
         return False
-    weight = (lambda w: rare.get(w, 1.0)) if rare else (lambda w: 1.0)
+    near_copy = len(shared) >= NEAR_COPY * min(len(a), len(b))  # syndicated or barely reworded
+    if rare and not near_copy and not any(rare.weight.get(w, rare.cut) >= rare.cut and not w.isdigit() for w in shared):
+        return False
+    weight = (lambda w: rare.weight.get(w, 1.0)) if rare else (lambda w: 1.0)
     return sum(map(weight, shared)) >= SAME_STORY * min(sum(map(weight, a)), sum(map(weight, b)))
 
 
@@ -114,7 +125,7 @@ def group(items: list[Item], rare: Rarity | None = None) -> list[Story]:
             for n in index.get(w, ()):
                 if n not in seen:
                     seen.add(n)
-                    if any(same(mine, m, rare) for m in stories[n].members):
+                    if any(same(mine, m, rare) for m in stories[n].members[:ANCHORS]):
                         home = n
                         break
             if home is not None:
@@ -210,7 +221,9 @@ def from_papers(papers: dict[str, list[Item]], settings: Settings, stories: list
     headlines (``skip``). An editors' list keeps the paper's own order; a latest-news feed is ordered by
     how many outlets ran each story (then newest)."""
     rare = rarity([i for s in stories for i in s.items]) if stories else None
+    shown_ids = {i.uid for i in skip}
     taken = [words(i.title) for i in skip]
+    taken += [m for s in stories if any(i.uid in shown_ids for i in s.items) for m in s.members]
     out: list[Item] = []
     for paper in settings.papers:
         items = [i for i in papers.get(paper.name, []) if not any(same(words(i.title), w, rare) for w in taken)]
