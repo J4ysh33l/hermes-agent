@@ -43,6 +43,7 @@ not upstream Hermes code and never touches Hermes' core.
 | `outreach/` | Slack messages sent as you and Outlook meetings (`/slack`, `/meet`), approved in Telegram. `outreach/README.md`. |
 | `watch/` | Watches (`/watch`): a script reads job-board feeds, RSS or a page's links and tells you only when something is added, with Gemini's note on what matters; Claude researches new pages through the handoff repo. `watch/README.md`. |
 | `studio/` | Video, audio, b-roll and images on the server (`/studio`). Now: voice with Kokoro (free, local) or Edge TTS (online), Hinglish put into Devanagari by Gemini first. `studio/README.md`. |
+| `backtest/` | Backtests (`/backtest`): you describe a strategy; Claude (Gemini when Claude can't) asks, researches and writes the code; our engine runs it in a sandbox on NSE data (Hugging Face 1-minute options, the bhavcopy, Fyers). `backtest/README.md`. |
 | `handoff.py`, `HANDOFF.md` | Work for Claude through your private GitHub repo: Hermes opens an issue, a Claude scheduled task answers. How to set the repo and the task up, and the prompt to paste. |
 | `run_checks.sh` | Every `test_*.py` under this folder, then the secret scan. Exit non-zero on any failure. |
 

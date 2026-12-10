@@ -1,0 +1,19 @@
+# Contract (lot) sizes by expiry date: the last entry whose `from` is on or before a contract's expiry
+# applies. Used only when the data does not say (NSE's UDiFF bhavcopy has the lot per contract from
+# July 2024 on, and `datasync` records it per expiry in options/<SYMBOL>/lots.json, which wins).
+# From public NSE/BSE circulars as remembered on 2026-12-10; the 2024-2026 values were confirmed by
+# matching 1-minute volumes with the bhavcopy (25 in Dec 2024, 75 in Jun 2025, 65 in Jul 2026).
+NIFTY:
+  - {from: 2000-01-01, value: 75}
+  - {from: 2021-07-01, value: 50}
+  - {from: 2024-04-26, value: 25}
+  - {from: 2024-12-27, value: 75}
+  - {from: 2025-12-31, value: 65}
+BANKNIFTY:
+  - {from: 2000-01-01, value: 25}
+  - {from: 2023-07-01, value: 15}
+  - {from: 2024-12-27, value: 30}
+  - {from: 2025-12-31, value: 30}
+SENSEX:
+  - {from: 2000-01-01, value: 10}
+  - {from: 2024-12-27, value: 20}

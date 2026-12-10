@@ -237,6 +237,28 @@ watch:
   fail_after: 3               # failed reads in a row before you're told (once)
   max_lines: 15               # new items listed in one message
 
+# ---------------------------------------------------------------- Backtests (/backtest)
+# Describe a strategy; the AI asks, researches and writes the code; our engine runs it in a sandbox on NSE data.
+# Setup (sandbox, engine venv, data folders, crons): orchestrator/backtest/README.md and install.sh.
+backtest:
+  claude: true                # Claude first (handoff repo + routine Fire URL); Gemini when Claude can't
+  # handoff_repo: you/hermes-handoff   # default: notes.handoff_repo
+  claude_wait_minutes: 20     # no answer by then → Gemini takes the step (questions, research, summary)
+  code_wait_minutes: 30       # the same for writing the strategy
+  models: [gemini-3.1-flash-lite, gemini-3.5-flash-lite, gemma-4-31b-it]   # free tier, in turn
+  search_models: [gemini-3.1-flash-lite, gemini-2.5-flash]                # research with Google Search
+  root: /var/lib/hermes-backtest          # data/ and jobs/ (install.sh makes them)
+  lib: /opt/hermes-backtest/lib           # the engine (install.sh copies it)
+  python: /opt/hermes-backtest/venv/bin/python
+  sandbox: true               # AI code runs only in the sandbox; off only on a machine with no secrets
+  time_limit: 600             # seconds a run may take: 600, 1800 or 3600
+  max_rounds: 3               # rounds of questions (/backtest <n> ask)
+  max_fixes: 2                # a failing strategy goes back to be fixed this often
+  capital: 500000             # rupees, when the strategy doesn't say
+  fyers_symbols: [NIFTY, SENSEX]   # captured daily after the close (free Fyers API)
+  fyers_width: 20             # strikes either side of the day's range captured
+  keep_stock_options: false   # the bhavcopy's stock options (most of its rows) are not kept
+
 # ---------------------------------------------------------------- Studio (/studio): video, audio, b-roll, images
 # See orchestrator/studio/README.md. The voices are installed by orchestrator/studio/install.sh.
 studio:

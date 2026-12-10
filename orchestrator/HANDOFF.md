@@ -21,6 +21,11 @@ Used by:
   Claude checks its own answer before handing it in.
 - **Smriti** (`/notes … claude`): a document from a meeting transcript (`smriti/<id>/transcript.md`).
 - **Watches** (`/watch` setup research for a new page): `watch/<n>-setup-<time>/spec.json`.
+- **Backtests** (`/backtest`): four steps per job, each its own issue: questions (`answer.json`), research +
+  the exact test (`research.md`, `spec.json`; a Sonnet subagent searches), the strategy (`strategy.py`, checked
+  by `tools/backtest/check.py` with the engine's own static check) and the summary (`summary.md`). Hermes keeps
+  `tools/backtest/` (check, specs, API.md) in the repo. A step Claude doesn't answer in
+  `backtest.claude_wait_minutes` goes to Gemini and its issue is closed.
 
 Facts below are from the Claude Code docs (code.claude.com/docs/en/routines, checked 2026-11-24; the
 feature is a research preview, so recheck if something doesn't match). The docs don't say that a
