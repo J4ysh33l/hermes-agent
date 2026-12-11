@@ -33,6 +33,11 @@ class Settings:
     fyers_symbols: tuple[str, ...] = ("NIFTY", "SENSEX")  # captured daily after the close
     fyers_width: int = 20  # strikes either side of the day's range captured
     keep_stock_options: bool = False  # bhavcopy: stock options are most of the rows; strategies here don't use them
+    momentum_capital: int = 250000  # the paper momentum portfolio (/backtest momentum): rupees
+    momentum_holdings: int = 10
+    momentum_universe: int = 100  # the most traded stocks it picks from
+    momentum_lookback: int = 252  # trading days of return behind the score
+    momentum_filter: str = "sma200"  # invested only while NIFTY is above its 200-day (sma100: 100-day; none) average
 
 
 def parse(raw: dict[str, Any]) -> Settings:
@@ -62,6 +67,11 @@ def parse(raw: dict[str, Any]) -> Settings:
         fyers_symbols=tuple(s.upper() for s in words("fyers_symbols")),
         fyers_width=int(section.get("fyers_width", base.fyers_width)),
         keep_stock_options=bool(section.get("keep_stock_options", base.keep_stock_options)),
+        momentum_capital=int(section.get("momentum_capital", base.momentum_capital)),
+        momentum_holdings=int(section.get("momentum_holdings", base.momentum_holdings)),
+        momentum_universe=int(section.get("momentum_universe", base.momentum_universe)),
+        momentum_lookback=int(section.get("momentum_lookback", base.momentum_lookback)),
+        momentum_filter=str(section.get("momentum_filter", base.momentum_filter)),
     )
 
 

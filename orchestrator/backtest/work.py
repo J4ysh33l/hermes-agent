@@ -362,6 +362,11 @@ def tick(ctx: Context) -> str:
             job["stuck"] = job.get("stuck", 0) + 1
             if job["stuck"] >= STUCK_LIMIT:
                 out.append(_fail(job, number, f"GitHub or the network kept failing ({exc.__class__.__name__}: {exc})"[:300]))
+    try:
+        from . import paper
+        out.append(paper.poll_test(ctx))
+    except OSError as exc:
+        out.append(f"⚠️ Momentum backtest: {exc}")
     ctx.store.save()
     return "\n\n".join(m for m in out if m)
 

@@ -276,6 +276,18 @@ def normalize_bhav(segment: str, raw: pd.DataFrame, keep_stock_options: bool = F
     return out.reset_index(drop=True)
 
 
+def _idx_url(d: date) -> str:
+    return f"{NSE}/content/indices/ind_close_all_{d:%d%m%Y}.csv"
+
+
+def normalize_idx(raw: pd.DataFrame) -> pd.DataFrame:
+    """NSE's daily index file (every NSE index's open, high, low, close) → symbol, open, high, low, close."""
+    raw.columns = [c.strip() for c in raw.columns]
+    num = lambda c: pd.to_numeric(raw[c], errors="coerce")  # noqa: E731
+    return pd.DataFrame({"symbol": raw["Index Name"].astype("string").str.strip(), "open": num("Open Index Value"),
+                         "high": num("High Index Value"), "low": num("Low Index Value"), "close": num("Closing Index Value")})
+
+
 def bhav_fetch(store: Store, segment: str, days: list[date], keep_stock_options: bool = False) -> dict:
     """Download the days not stored yet. A day with no file in either format (a holiday or a day NSE
     has not published yet) is remembered as closed when it is in the past."""
@@ -286,16 +298,21 @@ def bhav_fetch(store: Store, segment: str, days: list[date], keep_stock_options:
     for d in days:
         if d.weekday() >= 5 or d.isoformat() in closed or store.bhav_path(segment, d).is_file() or d >= today:
             continue
-        body = _get(_udiff_url(segment, d))
-        if body is None:
-            body = _get(_old_url(segment, d))
+        if segment == "idx":
+            body = _get(_idx_url(d))
+        else:
+            body = _get(_udiff_url(segment, d))
+            if body is None:
+                body = _get(_old_url(segment, d))
         time.sleep(PAUSE)
         if body is None:
             missing.append(d.isoformat())
             if d < today - timedelta(days=3):
                 closed.add(d.isoformat())
             continue
-        _write(normalize_bhav(segment, _csv(body), keep_stock_options), store.bhav_path(segment, d))
+        frame = normalize_idx(pd.read_csv(io.BytesIO(body))) if segment == "idx" else \
+            normalize_bhav(segment, _csv(body), keep_stock_options)
+        _write(frame, store.bhav_path(segment, d))
         got += 1
     if missing:
         _save_json(closed_path, {"days": sorted(closed)})
@@ -363,6 +380,12 @@ def ensure(store: Store, spec: dict, keep_stock_options: bool = False) -> dict:
     return report
 
 
+def ensure_stocks(store: Store, start: date, end: date) -> dict:
+    """The cash-market bhavcopy and NSE's index closes for a date range, fetched only where missing (momentum)."""
+    days = weekdays(start, end)
+    return {"stocks": bhav_fetch(store, "cm", days), "indices": bhav_fetch(store, "idx", days)}
+
+
 def status(store: Store) -> dict:
     out: dict = {"root": str(store.root)}
     for folder in sorted((store.root / "options").glob("*")) if (store.root / "options").is_dir() else []:
@@ -372,7 +395,7 @@ def status(store: Store) -> dict:
     for folder in sorted((store.root / "index").glob("*.parquet")) if (store.root / "index").is_dir() else []:
         days = pd.read_parquet(folder, columns=["day"])["day"]
         out[f"index {folder.stem}"] = {"first": days.min(), "last": days.max()}
-    for seg in ("fo", "cm"):
+    for seg in ("fo", "cm", "idx"):
         days = store.bhav_days(seg, date(2000, 1, 1), date(2100, 1, 1))
         out[f"bhav {seg}"] = {"days": len(days), "first": str(days[0]) if days else None,
                               "last": str(days[-1]) if days else None}

@@ -35,6 +35,29 @@ The data is free: Hugging Face's 1-minute options, NSE's bhavcopy, and Fyers' fr
 This bends the workflow rule "one model call per job": a backtest needs up to five AI steps (clarify,
 research, spec, code, summary), each one call (or one handoff run), only when you ask.
 
+## The ready-made momentum strategy (`/backtest momentum`)
+
+No AI writes this one: `engine/momentum.py` holds the rules, and the same code runs the backtest, the monthly orders
+and the paper portfolio, so you're told to trade exactly what was tested.
+
+- **Universe:** the 100 most traded NSE stocks over 120 days, chosen point in time (no survivorship bias). Price ≥ ₹50,
+  ≥ 260 days of history, annual volatility ≥ 12%, and no ETFs or liquid funds.
+- **Ranking and holdings:** 12-month return ÷ volatility. Hold the top 10 in equal rupees and whole shares, and
+  rebalance at the open on the first trading day of each month.
+- **Trend filter:** only invested while NIFTY closed above its 200-day average the day before.
+- **Prices and costs:** the bhavcopy, split- and bonus-adjusted. Delivery costs: STT, stamp, NSE, SEBI, DP charge and
+  0.1% slippage. Before tax.
+- **Sweep (2026-12-11, 1,728 settings):**
+  - 2020-07 → 2023: CAGR ≈ 25–27%, Sharpe ≈ 1.1, max drawdown −25%.
+  - 2024 → 2026-12: CAGR ≈ 25%, Sharpe ≈ 1.2, max drawdown −15%.
+  - NIFTY over 2024 → 2026-12: CAGR 5.9%, Sharpe 0.49.
+  - The family was chosen after seeing 2024-26, so expect less.
+- **Commands:**
+  - `/backtest momentum start [capital]` begins the paper portfolio.
+  - The `backtest-momentum` cron (weekdays 08:40) keeps it up to date and sends the orders on rebalance days.
+  - `/backtest momentum` shows where it stands.
+  - `/backtest momentum test holdings=15 lookback=126 …` backtests other settings, with a chart.
+
 ## What the AI writes, and what it can't do
 
 One file, `strategy.py`, against `API.md`: `class Strategy` with `on_bar(self, ctx)`. Data loading, fills,

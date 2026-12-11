@@ -19,7 +19,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -38,7 +38,7 @@ except ImportError:
 if HAVE:
     import synth
     import numpy as np
-    from orchestrator.backtest.engine import checks, datasync, greeks, metrics, run, verify
+    from orchestrator.backtest.engine import checks, datasync, greeks, metrics, momentum, run, verify
     from orchestrator.backtest.engine.costs import Costs, Fill
     from orchestrator.backtest.engine.sim import Daily, Intraday
     from orchestrator.backtest.engine.store import Store
@@ -431,6 +431,98 @@ class Greeks(unittest.TestCase):
             self.assertTrue(0 < gc["delta"] < 1 and -1 < gp["delta"] < 0 and gc["theta"] < 0)
             self.assertNotEqual(seen[0][1]["iv"], seen[1][1]["iv"])  # moves with the bar
             self.assertGreater(seen[0][1]["fwd"], 19000)
+
+
+def stock_market(root: Path, n_days: int = 330, nifty_trend: float = 0.0008, crash_from: int | None = None,
+                 split: tuple[str, int] | None = None) -> list:
+    """30 stocks with steady trends of different strength (S00 weakest … S29 strongest), a liquid fund, and NIFTY."""
+    days = synth.trading_days(date(2023, 1, 2), n_days)
+    (root / "bhav" / "cm").mkdir(parents=True, exist_ok=True)
+    (root / "bhav" / "idx").mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(7)
+    prices = {f"S{i:02d}": 100.0 + 10 * i for i in range(30)}
+    prices["LIQUIDCASE"] = 1000.0
+    nifty = 20000.0
+    for t, d in enumerate(days):
+        rows = []
+        for sym in prices:
+            prev = prices[sym]
+            if sym == "LIQUIDCASE":
+                drift, noise = 0.00025, 0.00002
+            else:
+                i = int(sym[1:])
+                drift, noise = (i - 10) * 0.0002, 0.015
+            new = prev * (1 + drift + noise * rng.standard_normal())
+            prev_close = prev
+            if split and sym == split[0] and t == split[1]:
+                new, prev_close = new / 10, prev  # 1:10 split: the bhavcopy's previous close is NOT adjusted
+                prices[sym] = new
+                rows.append({"symbol": sym, "series": "EQ", "open": new, "high": new * 1.01, "low": new * 0.99, "close": new,
+                             "last": new, "prev_close": prev_close, "volume": 50000})
+                continue
+            prices[sym] = new
+            rows.append({"symbol": sym, "series": "EQ", "open": prev * (1 + drift), "high": max(prev, new) * 1.01,
+                         "low": min(prev, new) * 0.99, "close": new, "last": new, "prev_close": prev_close,
+                         "volume": 50000 + 1000 * (i if sym != "LIQUIDCASE" else 100)})
+        pd.DataFrame(rows).to_parquet(root / "bhav" / "cm" / f"{d.isoformat()}.parquet")
+        nifty *= 1 + (-0.004 if crash_from is not None and t >= crash_from else nifty_trend)
+        pd.DataFrame({"symbol": ["Nifty 50"], "open": [nifty], "high": [nifty], "low": [nifty],
+                      "close": [nifty]}).to_parquet(root / "bhav" / "idx" / f"{d.isoformat()}.parquet")
+    return days
+
+
+def cron_days(start, end):
+    """The mornings that matter: the first 3 weekdays of each month and every Monday (the portfolio catches up the rest)."""
+    d = start
+    while d <= end:
+        if d.weekday() < 5 and (d.day <= 5 or d.weekday() == 0):
+            yield d
+        d += timedelta(days=1)
+
+
+@unittest.skipUnless(HAVE, "engine packages not installed")
+class Momentum(unittest.TestCase):
+    P = {"capital": 300000, "universe": 25, "lookback": 120, "holdings": 5, "filter": "sma100", "min_history": 130,
+         "value_days": 60}
+
+    def test_it_holds_the_strongest_stocks_never_a_fund_and_paper_matches_the_backtest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            days = stock_market(Path(tmp))
+            store = Store(Path(tmp))
+            p = momentum.Params.of(self.P)
+            start = days[150]
+            res = momentum.backtest(store, p, start, days[-1])
+            bought = {t["symbol"] for t in res["trades"]}
+            state = momentum.new_state(p, start)
+            orders = []
+            for d in cron_days(start, days[-1] + timedelta(days=1)):
+                out = momentum.paper(store, state, d)
+                if out["signals"]:
+                    orders.append(out["signals"])
+            held = set(state["holdings"])
+            self.assertTrue(held and all(int(s[1:]) >= 20 for s in held), held)  # the strongest trends
+            self.assertNotIn("LIQUIDCASE", held | bought | {b["symbol"] for o in orders for b in o["buy"]})
+            first = date.fromisoformat(orders[0]["for"])
+            self.assertTrue(first > start and not [x for x in days if x.month == first.month and x.year == first.year and x < first])
+            last_day, last_value, _ = state["history"][-1]
+            same_day = float(res["equity"][pd.Timestamp(last_day)])
+            self.assertAlmostEqual(last_value, same_day, delta=1.0)  # same rules, same money, every day
+
+    def test_cash_below_the_trend_filter_and_a_split_keeps_its_value(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            days = stock_market(Path(tmp), crash_from=260, split=("S29", 230))
+            store = Store(Path(tmp))
+            p = momentum.Params.of(self.P)
+            state = momentum.new_state(p, days[150])
+            for d in cron_days(days[150], days[-1] + timedelta(days=1)):
+                out = momentum.paper(store, state, d)
+                if out["signals"] and days.index(max(x for x in days if x < d)) > 290:
+                    self.assertIn("below", out["signals"]["why"]["market"])
+                    self.assertEqual(out["signals"]["buy"], [])
+            values = [v for _, v, _ in state["history"]]
+            jumps = np.abs(np.diff(values)) / np.array(values[:-1])
+            self.assertLess(jumps.max(), 0.2)  # the 1:10 split never shows as a crash
+            self.assertEqual(state["holdings"], {})  # all in cash after the filter turned
 
 
 if __name__ == "__main__":

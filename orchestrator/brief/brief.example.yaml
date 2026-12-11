@@ -258,6 +258,11 @@ backtest:
   fyers_symbols: [NIFTY, SENSEX]   # captured daily after the close (free Fyers API)
   fyers_width: 20             # strikes either side of the day's range captured
   keep_stock_options: false   # the bhavcopy's stock options (most of its rows) are not kept
+  momentum_capital: 250000    # /backtest momentum: the paper portfolio's rupees (start [capital] overrides)
+  momentum_holdings: 10       # stocks held
+  momentum_universe: 100      # picked from the N most traded NSE stocks
+  momentum_lookback: 252      # trading days of return behind the score
+  momentum_filter: sma200     # invested only while NIFTY is above its 200-day average (sma100 / none)
 
 # ---------------------------------------------------------------- Studio (/studio): video, audio, b-roll, images
 # See orchestrator/studio/README.md. The voices are installed by orchestrator/studio/install.sh.

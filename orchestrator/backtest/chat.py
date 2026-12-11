@@ -23,6 +23,9 @@ HELP = """**/backtest** — test a trading idea: you describe it, the AI asks, r
 /backtest 3 tweak <change> — change the code and run again · /backtest 3 rerun 2023-01-01 2024-12-31 — same code, other dates
 /backtest 3 combine 5 — F&O job 3 with swing job 5 on one capital: is the swing worth keeping?
 /backtest 3 ask — another round of questions · retry · cancel · show · trades (every trade as a file)
+/backtest momentum — the ready-made momentum swing strategy (paper): start [capital] · status · test [holdings=10 lookback=252 …] · stop
+  Top 10 of the 100 most traded NSE stocks by 12-month risk-adjusted return, monthly, only while NIFTY is above its 200-day
+  average; orders on Telegram on the first trading day of each month (08:40). Paper only: nothing reaches your broker.
 /backtest list — your jobs · /backtest data — what data is stored
 /backtest fyers login · fyers code <page address> · fyers status · fyers gap — Fyers sign-in (free) for data after Aug 2026
 Claude writes (through your handoff repo); Gemini steps in when Claude can't. AI code runs only in the sandbox.
@@ -268,7 +271,24 @@ def _job(ctx: work.Context, number: str, rest: str) -> str:
     return f"Backtest {number} is {job['state']}. /backtest {number} show"
 
 
-STEPS = {"list": _list, "jobs": _list, "data": _data, "fyers": _fyers}
+def _momentum(ctx: work.Context, rest: str) -> str:
+    from . import paper
+    word, _, more = rest.strip().partition(" ")
+    word = word.lower()
+    if word in ("", "status", "show"):
+        return paper.status(ctx)
+    if word == "start":
+        return paper.start(ctx, more)
+    if word == "test":
+        return paper.test(ctx, more)
+    if word == "stop":
+        return paper.stop(ctx)
+    if word == "now":
+        return paper.tick(ctx) or paper.status(ctx)
+    return "/backtest momentum · momentum start [capital] · momentum test [holdings=10 …] · momentum now · momentum stop"
+
+
+STEPS = {"list": _list, "jobs": _list, "data": _data, "fyers": _fyers, "momentum": _momentum}
 HELP_WORDS = {"help", "-help", "--help", "-h", "?"}
 
 

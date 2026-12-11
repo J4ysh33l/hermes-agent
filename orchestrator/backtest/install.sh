@@ -54,12 +54,12 @@ visudo -cf /etc/sudoers.d/hermes-backtest.tmp >/dev/null && mv /etc/sudoers.d/he
 echo "sudoers $HERMES_USER may run $WRAPPER (nothing else)"
 
 install -d -m 0755 -o "$HERMES_USER" -g "$HERMES_USER" "$HERMES_HOME/scripts"
-for job in run capture; do
-  name=backtest; [ "$job" = capture ] && name=backtest_capture
+for job in run capture momentum; do
+  name=backtest; [ "$job" = capture ] && name=backtest_capture; [ "$job" = momentum ] && name=backtest_momentum
   sed -e "s|@REPO_ROOT@|$REPO_ROOT|" -e "s|@COMMAND@|$job|" "$HERE/launcher.py.template" > "$HERMES_HOME/scripts/$name.py"
   chown "$HERMES_USER:$HERMES_USER" "$HERMES_HOME/scripts/$name.py"
 done
-echo "wrote   $HERMES_HOME/scripts/backtest.py and backtest_capture.py"
+echo "wrote   $HERMES_HOME/scripts/backtest.py, backtest_capture.py and backtest_momentum.py"
 
 selftest
 
@@ -68,5 +68,6 @@ cat <<NEXT
 Next (as $HERMES_USER, once):
   hermes cron create "*/2 * * * *" --timezone Asia/Kolkata --no-agent --script backtest.py --deliver telegram --name backtest
   hermes cron create "20 16 * * 1-5" --timezone Asia/Kolkata --no-agent --script backtest_capture.py --deliver telegram --name backtest-capture
+  hermes cron create "40 8 * * 1-5" --timezone Asia/Kolkata --no-agent --script backtest_momentum.py --deliver telegram --name backtest-momentum
 Fyers (free, for data after Aug 2026): FYERS_APP_ID, FYERS_SECRET_ID, FYERS_PIN in $HERMES_HOME/.env, then /backtest fyers login.
 NEXT

@@ -2,7 +2,8 @@
 the data downloads and the runs; prints nothing when nothing changed, so the cron sends nothing.
 ``python -m orchestrator.backtest capture`` (the ``backtest-capture`` cron, weekdays after the close):
 Fyers' 1-minute bars of today's live contracts, then today's 10 expired-contract requests on the queue;
-silent when it worked. ``install-lib <dir>`` copies the engine (install.sh). Anything else is /backtest."""
+silent when it worked. ``python -m orchestrator.backtest momentum`` (the ``backtest-momentum`` cron, weekdays 08:40):
+the paper momentum portfolio, with the orders on a month's first trading day. ``install-lib <dir>`` copies the engine (install.sh). Anything else is /backtest."""
 
 from __future__ import annotations
 
@@ -46,11 +47,13 @@ def main(argv: list[str] | None = None) -> int:
         print(install_lib(Path(words[1])))
         return 0
     home = default_state_dir().parent
-    if words in (["run"], ["capture"]):
+    if words in (["run"], ["capture"], ["momentum"]):
+        from . import paper
         ctx = work.context(home)
-        lock = ".lock" if words == ["run"] else ".capture-lock"  # a long capture never blocks /backtest
+        lock = {"run": ".lock", "capture": ".capture-lock", "momentum": ".momentum-lock"}[words[0]]  # long jobs never block /backtest
+        job = {"run": work.tick, "capture": capture, "momentum": paper.tick}[words[0]]
         with work.one_at_a_time(home, lock) as mine:
-            text = (work.tick(ctx) if words == ["run"] else capture(ctx)) if mine else ""
+            text = job(ctx) if mine else ""
     else:
         text = chat.handle(" ".join(words), home)
     if text:

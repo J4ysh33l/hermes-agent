@@ -417,6 +417,57 @@ class Backtest(unittest.TestCase):
         (self.home / "backtest" / "jobs.json").write_text(json.dumps(state))
         self.assertIn("📋 **The test", self.tick(NOW + 120))
 
+    def test_the_momentum_paper_portfolio_on_telegram(self):
+        self.assertIn("No paper momentum portfolio yet", self.bt("momentum"))
+        started = self.bt("momentum start 2,00,000")
+        self.assertIn("started with ₹200,000", started)
+        self.assertIn("Paper only", started)
+        self.assertIn("already running", self.bt("momentum start"))
+        path = self.home / "backtest" / "momentum.json"
+        signals = {"ok": True, "value": 200000, "as_of": "2026-11-30", "signals": {
+            "for": "2026-12-01", "based_on": "2026-11-30", "why": {"market": "NIFTY above its 200-day average"},
+            "sell": [{"symbol": "BSE", "shares": 6, "last": 2345.5}],
+            "buy": [{"symbol": "CUPID", "approx_shares": 72, "last": 342.1}], "keep": ["MCX"]}}
+        calls = []
+
+        def fake_data(*args, env=None, timeout=0):
+            calls.append((args, env))
+            state = json.loads(path.read_text())
+            state["history"] = [["2026-11-28", 200000, 25000.0], ["2026-11-30", 212000, 25500.0]]
+            path.write_text(json.dumps(state))
+            return signals
+
+        with mock.patch("orchestrator.backtest.sandbox.Runner.data", side_effect=fake_data):
+            out = work.context(self.home, self.http, NOW)
+            from orchestrator.backtest import paper
+            text = paper.tick(out)
+        self.assertEqual(calls[0][0][0], "momentum-paper")
+        self.assertIn("TODAY", calls[0][1])
+        for needed in ("orders for the open of 2026-12-01", "SELL: BSE 6 sh", "BUY: CUPID ~72 sh", "KEEP: MCX",
+                       "₹212,000 (+6.0% since", "NIFTY +2.0%", "nothing was sent to your broker"):
+            self.assertIn(needed, text)
+        self.assertIn("Holding: nothing", self.bt("momentum"))
+        self.assertIn("Unknown or bad: banana", self.bt("momentum test banana=1"))
+        started = self.bt("momentum test holdings=15 lookback=126 from=2021-01-01")
+        self.assertIn("holdings 15", started)
+        self.assertIn("lookback 126", started)
+        self.assertIn("already running", self.bt("momentum test"))
+        job = json.loads((self.home / "backtest" / "jobs.json").read_text())["momentum_test"]
+        folder = Path(job["folder"])
+        (folder / "out").mkdir(parents=True, exist_ok=True)
+        (folder / "out" / "equity.png").write_bytes(b"\x89PNG")
+        stats = {"from": "2021-01-01", "to": "2026-12-10", "start": 250000, "end": 700000, "cagr_pct": 19.1, "sharpe": 1.02,
+                 "max_drawdown_pct": -21.0, "trades": 300, "win_rate_pct": 55.0, "rr": 2.1, "profit_factor": 2.5}
+        (folder / "test.log").write_text(json.dumps({"ok": True, "stats": stats, "nifty": {**stats, "cagr_pct": 11.0}}) + "\n")
+        (folder / "test.done").write_text("0")
+        done = self.tick(NOW + 300)
+        self.assertIn("Momentum backtest** 2021-01-01 → 2026-12-10", done)
+        self.assertIn("CAGR 19.1%", done)
+        self.assertIn("NIFTY over the same days: CAGR 11.0%", done)
+        self.assertEqual(len(self.photos), 1)
+        self.assertIn("Paper momentum stopped", self.bt("momentum stop"))
+        self.assertIn("No paper momentum portfolio yet", self.bt("momentum"))
+
     def test_fyers_sign_in_daily_refresh_and_the_15_day_limit(self):
         (self.home / ".env").write_text("FYERS_APP_ID=ABC-100\nFYERS_SECRET_ID=s\nFYERS_PIN=1234\n", encoding="utf-8")
         secrets = Secrets(self.home / ".env", self.home / "brief" / "tokens")
