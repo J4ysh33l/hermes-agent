@@ -74,7 +74,7 @@ def _show(ctx: work.Context, number: str, job: dict) -> str:
 def _trades(ctx: work.Context, number: str, job: dict) -> str:
     from orchestrator.notes.errors import NotesError
     from orchestrator.notes.telegram import Telegram
-    path = ctx.runner.jobs / run_id(number) / "out" / "trips.csv"
+    path = ctx.runner.jobs / run_id(number) / "report" / "trips.csv"
     if not path.is_file():
         return f"Backtest {number} has no trades file yet."
     try:
@@ -150,7 +150,7 @@ def _combine(ctx: work.Context, number: str, job: dict, text: str) -> str:
         return f"Which swing job? /backtest {number} combine <its number>"
     if job["state"] != "done" or other["state"] != "done":
         return "Both jobs must have finished first."
-    if not (ctx.runner.jobs / run_id(other_no) / "out" / "daily.csv").is_file():
+    if not (ctx.runner.jobs / run_id(other_no) / "report" / "daily.csv").is_file():
         return f"Backtest {other_no} has no daily results to combine."
     job.update(combine_with=other_no, state="run", error="", metrics=None, summary="", proc=None)
     job["data"] = {"state": "done"}

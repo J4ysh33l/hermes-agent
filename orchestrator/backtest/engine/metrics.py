@@ -87,7 +87,10 @@ def combined(main: pd.DataFrame, other: pd.DataFrame, capital_main: float, capit
     alone = pd.DataFrame({"pnl": main["pnl"], "equity": cap + main["pnl"].cumsum(), "charges": 0.0,
                           "spot": main["spot"]}, index=main.index)
     a, c = summary(alone, [], cap), summary(pool, [], cap)
-    keep = ((c["return_pct"] or 0) >= (a["return_pct"] or 0) and (c["sharpe"] or -9) >= (a["sharpe"] or -9)
-            and (c["max_drawdown_pct"] or 0) >= (a["max_drawdown_pct"] or 0))
+    def v(x, missing):
+        return missing if x is None else x
+
+    keep = (v(c["return_pct"], 0) >= v(a["return_pct"], 0) and v(c["sharpe"], -9) >= v(a["sharpe"], -9)
+            and v(c["max_drawdown_pct"], 0) >= v(a["max_drawdown_pct"], 0))
     return {"alone": a, "combined": c, "keep_second": bool(keep),
             "rule": "the second strategy stays only if return, Sharpe and max drawdown are no worse on the same capital"}

@@ -165,6 +165,41 @@ class Engine(unittest.TestCase):
         self.assertEqual(len(stop), 1)
         self.assertGreaterEqual(stop[0]["price"], result.fills[0]["exec_price"] + 1 - 1e-6)
 
+    def test_a_stop_placed_with_its_entry_survives_until_the_entry_fills(self):
+        gap = self.data / "options/NIFTY/2025-01-09.parquet"
+        original = gap.read_bytes()
+        df = pd.read_parquet(gap)
+        # 20000 CE has no trade at 09:16-09:17 on 6 Jan: the entry waits two bars
+        drop = (df["day"] == "2025-01-06") & (df["strike"] == 20000) & (df["right"] == "CE") \
+            & df["ts"].dt.strftime("%H:%M").isin(["09:16", "09:17"])
+        df[~drop].to_parquet(gap)
+        self.store._expiry_frame.cache_clear()
+        try:
+            result = self.run_intraday("""
+                class Strategy:
+                    def on_bar(self, ctx):
+                        if ctx.date.isoformat() == '2025-01-06' and ctx.bar == 0:
+                            leg = ctx.option(20000, 'CE')
+                            ctx.sell(leg, 1)
+                            ctx.stop(leg, 0.06)  # always reached: the stop must still be there after the late fill
+                """, end="2025-01-06")
+        finally:
+            gap.write_bytes(original)
+            self.store._expiry_frame.cache_clear()
+        self.assertEqual(result.fills[0]["time"], "2025-01-06 09:18:00")
+        self.assertEqual([f["tag"] for f in result.fills], ["", "stop"])
+
+    def test_orders_placed_after_the_close_fill_at_the_next_open(self):
+        result = self.run_intraday("""
+            class Strategy:
+                def on_bar(self, ctx):
+                    pass
+                def on_day_end(self, ctx):
+                    if ctx.date.isoformat() == '2025-01-06':
+                        ctx.buy(ctx.option(20000, 'CE', ctx.expiry()), 1, 'overnight')
+            """, end="2025-01-07")
+        self.assertEqual(result.fills[0]["time"], "2025-01-07 09:15:00")
+
     def test_swing_on_daily_bars(self):
         spec = {"name": "swing", "mode": "daily", "universe": ["UPCO", "DOWNCO"], "capital": 100000,
                 "start": "2025-01-06", "end": "2025-01-24", "warmup_days": 0}
@@ -185,7 +220,9 @@ class Engine(unittest.TestCase):
         for bad, why in [("import os\n", "import os"), ("x = open('f')\n", "open"),
                          ("class Strategy:\n    def on_bar(self, ctx):\n        ctx._s.book.cash = 9\n", "._s"),
                          ("import subprocess\n", "subprocess"), ("class S:\n    pass\n", "no `class Strategy`"),
-                         ("print('hi')\n", "top level")]:
+                         ("print('hi')\n", "top level"),
+                         ("import pandas as pd\nclass Strategy:\n    def on_bar(self, ctx):\n        pd.io.common.os.symlink('a', 'b')\n", ".os"),
+                         ("import pandas as pd\nclass Strategy:\n    def on_bar(self, ctx):\n        pd.read_csv('/etc/x')\n", ".read_csv")]:
             self.assertTrue(any(why in p for p in checks.static(bad)), (bad, checks.static(bad)))
 
     def test_a_job_writes_its_files_and_a_broken_one_a_short_error(self):
@@ -224,6 +261,12 @@ class Engine(unittest.TestCase):
         bad = pd.DataFrame({"pnl": [-3000, -2000, 100, -500, -900]}, index=days)
         self.assertTrue(metrics.combined(fno, good, 500000, 100000)["keep_second"])
         self.assertFalse(metrics.combined(fno, bad, 500000, 100000)["keep_second"])
+        flat = pd.DataFrame({"pnl": [100, -100, 100, -100, 0], "spot": 1.0}, index=days)
+        evens = pd.DataFrame({"pnl": [-100, 100, -100, 100, 0]}, index=days)
+        alone_negative = pd.DataFrame({"pnl": [-300, -100, 100, -200, 100], "spot": 1.0}, index=days)
+        lift = pd.DataFrame({"pnl": [310, -90, -90, 190, -100]}, index=days)  # the pool does better than F&O alone
+        self.assertTrue(metrics.combined(alone_negative, lift, 500000, 100000)["keep_second"])
+        self.assertIsNotNone(metrics.combined(flat, evens, 500000, 100000))
 
 
 @unittest.skipUnless(HAVE, "engine packages not installed")
@@ -240,7 +283,7 @@ class DataSync(unittest.TestCase):
                             .tz_localize("Asia/Kolkata"), "open": [1.0, 2, 3], "high": [1.0, 2, 3], "low": [1.0, 2, 3],
                             "close": [1.0, 2, 3], "volume": [0, 75, 0], "open_interest": [1, 2, 3],
                             "strike": [22250] * 3, "option_type": ["CE"] * 3})
-        out = datasync.normalize_options(raw)
+        out = datasync.normalize_options(pd.concat([raw, raw]))  # the older files repeat every row
         self.assertEqual(list(out["ts"].dt.strftime("%H:%M")), ["09:15"])
         self.assertEqual((out["right"].iloc[0], out["strike"].iloc[0], out["day"].iloc[0]), ("CE", 22250.0, "2025-06-02"))
         added = datasync.merge_options(self.store, "NIFTY", date(2025, 6, 12), out)

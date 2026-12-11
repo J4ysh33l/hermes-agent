@@ -339,6 +339,7 @@ class Backtest(unittest.TestCase):
         self.assertIn("1-minute data begins", " ".join(specs.check_spec({**SPEC, "start": "2019-01-01"}, today)[1]))
         daily = {**SPEC, "mode": "daily", "universe": []}
         self.assertIn("universe", " ".join(specs.check_spec(daily, today)[1]))
+        self.assertIn("too many", " ".join(specs.check_spec({**daily, "universe": "all"}, today)[1]))
         self.assertIn("no questions: set ready to true", specs.check_clarify({**CLARIFY, "questions": []}))
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
@@ -374,6 +375,47 @@ class Backtest(unittest.TestCase):
         for name in ("run_job.py", "run_data.py", "probe.py", "btengine/api.py", "btengine/costs.yaml"):
             self.assertTrue((lib / name).is_file(), name)
         self.assertFalse(sandbox.stale(lib))
+
+    def test_hermes_never_follows_a_link_or_reads_an_old_file_from_the_sandbox(self):
+        runner = sandbox.Runner(self.root, self.home / "lib", Path(sys.executable), sandbox=False)
+        folder = runner.prepare("bt-7", SPEC, CODE)
+        secret = self.home / ".env"
+        out = folder / "out"
+        out.mkdir()
+        (out / "error.txt").symlink_to(secret)  # what a strategy could plant inside the sandbox
+        (out / "equity.png").symlink_to(secret)
+        got = runner.outcome("bt-7", 1, "boom")
+        self.assertNotIn("TELEGRAM_BOT_TOKEN", got.error)
+        self.assertFalse((folder / "report" / "equity.png").exists())
+        (out / "error.txt").unlink()
+        (out / "error.txt").write_text("old traceback")
+        import os as _os, time as _time
+        _os.utime(out / "error.txt", (_time.time() - 3600, _time.time() - 3600))
+        stale = runner.outcome("bt-7", 1, "sudo: a password is required", since=_time.time())
+        self.assertIn("sudo", stale.error)
+        self.assertNotIn("old traceback", stale.error)
+
+    def test_a_data_job_that_hangs_or_cannot_start_is_a_clear_error(self):
+        def hang(*a, **k):
+            raise subprocess.TimeoutExpired(a[0], k.get("timeout"))
+        runner = sandbox.Runner(self.root, self.home / "lib", Path(sys.executable), sandbox=False, runner=hang)
+        self.assertIn("took longer than", runner.data("gap", "NIFTY", timeout=120)["error"])
+        def missing(*a, **k):
+            raise FileNotFoundError("no python")
+        runner = sandbox.Runner(self.root, self.home / "lib", Path("/nope/python"), sandbox=False, runner=missing)
+        self.assertIn("install.sh", runner.data("status")["error"])
+
+    def test_a_step_cut_off_by_the_network_is_started_again(self):
+        self.write_env(fire=False, repo_token=False)
+        self.http.on("POST", GEMINI, lambda c: (_ for _ in ()).throw(ConnectionResetError("reset")))
+        self.bt("sell NIFTY ATM straddle at 9:20 with a 25% stop on each leg")
+        self.assertEqual(self.job()["state"], "failed")  # every model failed: StepFailed, said once
+        self.http.on("POST", GEMINI, self._gemini)
+        self.assertIn("Hypothesis", self.bt("1 retry", NOW + 60))
+        state = json.loads((self.home / "backtest" / "jobs.json").read_text())
+        state["jobs"]["1"].update(state="spec", ask=None)  # as if the network died right after the state changed
+        (self.home / "backtest" / "jobs.json").write_text(json.dumps(state))
+        self.assertIn("📋 **The test", self.tick(NOW + 120))
 
     def test_fyers_sign_in_daily_refresh_and_the_15_day_limit(self):
         (self.home / ".env").write_text("FYERS_APP_ID=ABC-100\nFYERS_SECRET_ID=s\nFYERS_PIN=1234\n", encoding="utf-8")

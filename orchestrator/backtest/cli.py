@@ -48,7 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     home = default_state_dir().parent
     if words in (["run"], ["capture"]):
         ctx = work.context(home)
-        with work.one_at_a_time(home) as mine:
+        lock = ".lock" if words == ["run"] else ".capture-lock"  # a long capture never blocks /backtest
+        with work.one_at_a_time(home, lock) as mine:
             text = (work.tick(ctx) if words == ["run"] else capture(ctx)) if mine else ""
     else:
         text = chat.handle(" ".join(words), home)

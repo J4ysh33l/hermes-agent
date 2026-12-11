@@ -17,7 +17,8 @@ class Strategy:
 Keep state on `self` (e.g. `self.legs = []` in `on_start`). Only these imports: math, statistics,
 datetime, collections, itertools, functools, dataclasses, typing, enum, bisect, heapq, operator,
 decimal, numpy, pandas (compute indicators with pandas/numpy). No files, network, `open`, `eval`, `exec`, `getattr`, `type`, globals,
-or attributes starting with `_`. Don't name a variable `open`, `type` or `dir`. Top level: only imports,
+or attributes starting with `_`, and no module, file or system access through other names
+(`.os`, `.io`, `.read_csv`, `.to_csv`, `.save`, `.load`… are refused). Don't name a variable `open`, `type` or `dir`. Top level: only imports,
 constants, functions and classes. Max 600 lines.
 
 **No look-ahead is possible:** on each bar you see closes up to and including that bar; every order
@@ -82,7 +83,7 @@ stop you from using more money than you have, so do it yourself.
 name: NIFTY 9:20 short straddle, 25% stop per leg
 mode: intraday            # or daily
 underlying: NIFTY         # intraday: NIFTY (NSE weekly, 1-min from May 2021) or SENSEX (BSE weekly, from Aug 2023)
-universe: [RELIANCE, TCS] # daily: symbols, or "all"
+universe: [RELIANCE, TCS] # daily: a list of NSE symbols, up to 600
 timeframe: 1min           # intraday bar size; daily mode is always day
 start: 2022-01-01
 end: 2026-07-31

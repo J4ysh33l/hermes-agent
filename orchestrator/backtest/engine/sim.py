@@ -102,7 +102,8 @@ class _Base:
         for inst, (trigger, tag, placed) in list(self.stops.items()):
             held = self.book.pos.get(inst, 0)
             if not held:
-                del self.stops[inst]
+                if not any(o.inst == inst for o in self.pending):  # the entry may still be waiting to fill
+                    del self.stops[inst]
                 continue
             if placed >= self.gbar:
                 continue
@@ -224,6 +225,7 @@ class Intraday(_Base):
                 self._track_margin()
             self.b = self.nbars - 1
             self.call("on_day_end", ctx)
+            self.gbar += 1  # orders placed after the last bar fill on the next day's first bar
             self._settle_expiring(day)
             self.carry = {inst: p for inst in self.book.pos if (p := self.last_price(inst)) is not None}
             value = self.book.value(self.carry.get)

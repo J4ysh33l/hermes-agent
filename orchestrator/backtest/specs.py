@@ -57,8 +57,8 @@ def check_spec(spec: dict, today: date | None = None) -> tuple[dict, list[str]]:
             problems.append(f"timeframe: one of {', '.join(TIMEFRAMES)}")
     elif mode == "daily":
         u = s.get("universe")
-        if u not in ("all", ["all"]) and (not isinstance(u, list) or not u or len(u) > 600):
-            problems.append('universe: a list of NSE symbols (up to 600) or "all"')
+        if not isinstance(u, list) or not u or len(u) > 600:
+            problems.append("universe: a list of NSE symbols, up to 600 (all ~1,900 stocks at once is too many)")
     for key, low, high in (("capital", 10000, 1e10), ("lots", 1, 1000), ("min_trades", 1, 100000)):
         if key in s:
             try:

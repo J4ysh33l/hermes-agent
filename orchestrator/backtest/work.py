@@ -74,8 +74,9 @@ def context(home: Path, http: Http | None = None, now: float | None = None) -> C
 
 
 @contextmanager
-def one_at_a_time(home: Path):
-    path = home / "backtest" / ".lock"
+def one_at_a_time(home: Path, name: str = ".lock"):
+    """One tick or command at a time; the daily Fyers capture takes its own lock (``.capture-lock``)."""
+    path = home / "backtest" / name
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     with path.open("w") as fh:
         try:
@@ -243,7 +244,7 @@ def start_run(ctx: Context, number: str) -> str:
     combine = None
     if job.get("combine_with"):
         other = ctx.store.get(job["combine_with"])
-        daily = ctx.runner.jobs / run_id(job["combine_with"]) / "out" / "daily.csv"
+        daily = ctx.runner.jobs / run_id(job["combine_with"]) / "report" / "daily.csv"
         if other and daily.is_file():
             combine = (daily.read_text(encoding="utf-8"), full_spec(ctx, other))
     rid = run_id(number)
@@ -252,8 +253,11 @@ def start_run(ctx: Context, number: str) -> str:
         cmd = ctx.runner.backtest_command(rid, ctx.settings.time_limit)
     except SandboxMissing as exc:
         return _fail(job, number, str(exc))
-    pid = procs.start(cmd, ctx.runner.jobs / rid, "run", _bare_env())
-    job["proc"] = {"pid": pid, "started": ctx.local.isoformat()}
+    try:
+        pid = procs.start(cmd, ctx.runner.jobs / rid, "run", _bare_env())
+    except OSError as exc:
+        return _fail(job, number, f"the run could not start: {exc}")
+    job["proc"] = {"pid": pid, "started": ctx.local.isoformat(), "t0": time.time()}
     return "▶️ Running the backtest."
 
 
@@ -266,17 +270,27 @@ def _poll_run(ctx: Context, number: str, job: dict) -> str:
     if ended is None:
         return ""
     job["proc"] = None
-    outcome = ctx.runner.outcome(rid, ended[0], ended[1])
+    outcome = ctx.runner.outcome(rid, ended[0], ended[1], since=float(p.get("t0", 0.0)))
     if outcome.timed_out:
         return _fail(job, number, f"the run took longer than {ctx.settings.time_limit} s: try a shorter period or a "
                                   "bigger timeframe")
     if not outcome.ok:
         return _retry_code(ctx, number, outcome.error)
-    metrics = json.loads((ctx.runner.jobs / rid / "out" / "metrics.json").read_text(encoding="utf-8"))
-    job["metrics"] = metrics
-    job["error"] = ""
+    metrics = json.loads((ctx.runner.jobs / rid / "report" / "metrics.json").read_text(encoding="utf-8"))
+    job.update(metrics=metrics, error="", state="summary")  # saved before anything else can fail: never rerun
     note = send_chart(ctx, number, job, metrics)
     return (note + "\n" if note else "") + numbers(number, job, metrics) + "\n\n" + begin(ctx, number, "summary")
+
+
+AI_STEPS = ("clarify", "spec", "code", "summary")
+STUCK_LIMIT = 5  # ticks in a row a step may fail on GitHub or the network before the job is failed
+
+
+def _resume_step(ctx: Context, number: str, job: dict) -> str:
+    """A step whose start was cut off (a network error after the state changed): start it again."""
+    reply = begin(ctx, number, job["state"])
+    job["stuck"] = 0
+    return reply
 
 
 def numbers(number: str, job: dict, m: dict) -> str:
@@ -315,12 +329,12 @@ def send_chart(ctx: Context, number: str, job: dict, metrics: dict) -> str:
     """The chart as a Telegram photo (Hermes' bot); "" or why it was not sent."""
     from orchestrator.notes.errors import NotesError
     from orchestrator.notes.telegram import Telegram
-    png = ctx.runner.jobs / run_id(number) / "out" / "equity.png"
+    png = ctx.runner.jobs / run_id(number) / "report" / "equity.png"
     if not png.is_file():
         return "(no chart was made)"
     try:
         Telegram(ctx.http, ctx.secrets).upload("sendPhoto", "photo", png, f"Backtest {number}: {job['spec'].get('name')}")
-    except NotesError as exc:
+    except (NotesError, OSError) as exc:
         return f"(chart not sent: {exc}; it is at {png})"
     return ""
 
@@ -340,10 +354,14 @@ def tick(ctx: Context) -> str:
                 started = start_run(ctx, number)
                 if started and not started.startswith("Waiting"):
                     out.append(f"Backtest {number}: {started}" if not started.startswith(("❌",)) else started)
+            elif job["state"] in AI_STEPS and not job.get("ask"):
+                out.append(_resume_step(ctx, number, job))
         except ai.StepFailed as exc:
             out.append(_fail(job, number, str(exc)))
-        except (HandoffError, OSError):
-            continue  # GitHub or the network is down for a moment: the next tick tries again
+        except (HandoffError, OSError) as exc:  # GitHub or the network is down: the next tick tries again
+            job["stuck"] = job.get("stuck", 0) + 1
+            if job["stuck"] >= STUCK_LIMIT:
+                out.append(_fail(job, number, f"GitHub or the network kept failing ({exc.__class__.__name__}: {exc})"[:300]))
     ctx.store.save()
     return "\n\n".join(m for m in out if m)
 

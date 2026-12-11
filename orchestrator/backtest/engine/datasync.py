@@ -114,6 +114,7 @@ def normalize_options(df: pd.DataFrame) -> pd.DataFrame:
         out[k] = df[k].astype(float).to_numpy()
     out["volume"] = df["volume"].fillna(0).astype("int64").to_numpy()
     out["oi"] = df["open_interest" if "open_interest" in df else "oi"].fillna(0).astype("int64").to_numpy()
+    out = out.drop_duplicates(["ts", "strike", "right"], keep="first")  # older files repeat each row (seen 2021-2023)
     return in_session(out).sort_values(["strike", "right", "ts"]).reset_index(drop=True)
 
 
@@ -167,6 +168,8 @@ def hf_index(store: Store, symbol: str, end: date, files: list[str]) -> str:
         if have >= end.isoformat() or fresh:
             return f"index up to {have}"
     body = _get(HF_FILE.format(path=name), timeout=300)
+    if body is None:
+        raise SyncError(f"the Hugging Face index file for {symbol} is listed but missing (404)")
     df = pd.read_parquet(io.BytesIO(body))
     new = pd.DataFrame({"ts": _naive_ist(df["timestamp"])})
     new["day"] = new["ts"].dt.strftime("%Y-%m-%d")
