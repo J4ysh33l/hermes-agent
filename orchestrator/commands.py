@@ -120,6 +120,18 @@ def _watch_help() -> str:
     return HELP
 
 
+def _backtest(args: str) -> str:
+    from orchestrator.backtest.chat import handle
+
+    return handle(args)
+
+
+def _backtest_help() -> str:
+    from orchestrator.backtest.chat import HELP
+
+    return HELP
+
+
 def _studio(args: str) -> str:
     from orchestrator.studio.chat import handle
 
@@ -187,6 +199,8 @@ def table() -> tuple[ChatCommand, ...]:
                     _studio_help(), _studio),
         ChatCommand("edit", "Your own footage cut and finished in a style (zero1, aevy, mine): /edit <Drive link>",
                     _edit_help(), _edit),
+        ChatCommand("backtest", "Test a trading idea: AI asks, researches, codes; our engine runs it on NSE data",
+                    _backtest_help(), _backtest),
         ChatCommand("resume", "Bring back an approval that expired without your yes", _resume_help(), _resume),
         ChatCommand("goals", "Work and personal goals, milestones, Sunday review", _myday_help("goals"),
                     _myday("goals")),
@@ -194,7 +208,7 @@ def table() -> tuple[ChatCommand, ...]:
 
 
 def menu_text() -> str:
-    lines = ["**Your commands** (only /slack draft and sentences to /slack or /meet use the AI model)", ""]
+    lines = ["**Your commands** (only /slack draft, sentences to /slack or /meet, and /backtest ideas use the AI model)", ""]
     lines += [f"/{c.name} — {c.summary}" for c in table()]
     lines += ["", "Add `help` after any command for its options, e.g. /brief help",
               "Hermes' own commands: /help"]

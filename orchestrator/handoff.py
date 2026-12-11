@@ -334,6 +334,14 @@ class Handoff:
             pass  # tidiness only: the answer is read either way
         return True
 
+    def drop(self, number: int) -> None:
+        """Close an issue Hermes no longer waits for (its work went to another model). Never raises: a run
+        that already claimed it may still hand in; Hermes just doesn't read it."""
+        try:
+            self._call("PATCH", f"issues/{number}", json_body={"state": "closed", "state_reason": "not_planned"})
+        except (HttpError, HandoffError, OSError):
+            pass
+
     def list(self, path: str) -> list[str]:
         """The file names in a folder of the repo ([] when there is no such folder)."""
         try:
