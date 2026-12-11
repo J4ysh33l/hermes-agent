@@ -79,6 +79,16 @@ class Store:
         df["minute"] = minute_of(df["ts"]).astype("int16")
         return df
 
+    @lru_cache(maxsize=6)
+    def _fwd_frame(self, symbol: str, expiry: date) -> pd.DataFrame | None:
+        path = self.options_dir(symbol) / "fwd" / f"{expiry.isoformat()}.parquet"
+        return pd.read_parquet(path) if path.is_file() else None
+
+    def forward_day(self, symbol: str, expiry: date, day: date) -> pd.DataFrame | None:
+        """The forward per minute on ``day`` (minute, fwd), when Greeks are stored."""
+        f = self._fwd_frame(symbol, expiry)
+        return None if f is None else f[f["day"] == day.isoformat()]
+
     def options_day(self, symbol: str, expiry: date, day: date) -> pd.DataFrame:
         """That expiry's bars on ``day`` (empty when none)."""
         path = self.options_path(symbol, expiry)

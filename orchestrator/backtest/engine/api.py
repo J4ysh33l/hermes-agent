@@ -198,6 +198,17 @@ class IntradayContext(_Common):
             self._s.missing += 1
         return p
 
+    def iv(self, inst: Inst) -> float | None:
+        """Implied volatility at this bar (annual: 0.15 = 15%), Black-76 on the market's forward; None when the
+        option has no IV (not traded yet, or priced at intrinsic)."""
+        g = self._s.greeks_of(inst)
+        return None if g is None else g["iv"]
+
+    def greeks(self, inst: Inst) -> dict | None:
+        """{"iv", "delta", "gamma", "theta", "vega", "fwd"} at this bar, per unit (× lot_size for a lot): theta in ₹ per
+        calendar day (negative when long), vega in ₹ per 1 point of IV, fwd = the forward. None when unavailable."""
+        return self._s.greeks_of(inst)
+
     def bars(self, inst: Inst, n: int | None = None) -> pd.DataFrame:
         """That option's bars today up to and including this one: open, high, low, close, volume
         (rows with no trade are NaN)."""

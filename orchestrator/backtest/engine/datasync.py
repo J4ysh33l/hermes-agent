@@ -28,7 +28,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from . import verify
+from . import greeks, verify
 from .store import PRICE, Store, in_session
 
 HF_REPO = "thetrademarkk/india-index-options-1m"
@@ -78,14 +78,14 @@ def _get(url: str, headers: dict | None = None, timeout: int = 90, tries: int = 
 
 def _write(df: pd.DataFrame, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")  # per process: a capture and a download may overlap
     df.to_parquet(tmp, compression="zstd", index=False)
     os.replace(tmp, path)
 
 
 def _save_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(".tmp")
+    tmp = path.with_suffix(f".{os.getpid()}.tmp")
     tmp.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
     os.replace(tmp, path)
 
@@ -132,6 +132,34 @@ def merge_options(store: Store, symbol: str, expiry: date, new: pd.DataFrame) ->
     return added
 
 
+def add_greeks(store: Store, symbol: str, expiry: date, force: bool = False) -> bool:
+    """Compute and store IV and Greeks for one expiry file when they are missing, out of date, or ``force``
+    (new bars were merged in). True when the file was rewritten."""
+    path = store.options_path(symbol, expiry)
+    if not path.is_file():
+        return False
+    done_path = store.options_dir(symbol) / "greeks.json"
+    done = json.loads(done_path.read_text()) if done_path.is_file() else {}
+    if not force and done.get(expiry.isoformat()) == greeks.VERSION:
+        return False
+    df = pd.read_parquet(path).drop(columns=["fwd", *greeks.COLUMNS], errors="ignore")
+    df = df.drop_duplicates(["ts", "strike", "right"], keep="first")
+    bars, fwd = greeks.add(df, expiry)
+    _write(bars, path)
+    _write(fwd, store.options_dir(symbol) / "fwd" / f"{expiry.isoformat()}.parquet")
+    done[expiry.isoformat()] = greeks.VERSION
+    _save_json(done_path, done)
+    store._expiry_frame.cache_clear()
+    return True
+
+
+def greeks_all(store: Store, symbol: str, start: date | None = None, end: date | None = None) -> dict:
+    """Backfill: every stored expiry (in the range) that lacks current Greeks."""
+    did = [e for e in store.expiries(symbol) if (start is None or e >= start) and (end is None or e <= end)
+           and add_greeks(store, symbol, e)]
+    return {"symbol": symbol, "greeks_added": len(did)}
+
+
 def hf_import(store: Store, symbol: str, start: date, end: date, files: list[str] | None = None) -> dict:
     """Download the expiries between start and end (+ 40 days, for contracts held over) that are not stored."""
     files = files if files is not None else hf_files()
@@ -153,6 +181,7 @@ def hf_import(store: Store, symbol: str, start: date, end: date, files: list[str
         if body is None:
             continue
         added += merge_options(store, symbol, exp, normalize_options(pd.read_parquet(io.BytesIO(body))))
+        add_greeks(store, symbol, exp, force=True)
     index_note = hf_index(store, symbol, end, files)
     return {"expiries_downloaded": len(wanted), "bars": added, "index": index_note}
 
@@ -308,6 +337,7 @@ def ensure(store: Store, spec: dict, keep_stock_options: bool = False) -> dict:
         report["hf"] = hf_import(store, symbol, start, end)
         store.index.cache_clear()
         expiries = [e for e in store.expiries(symbol) if start <= e <= end + timedelta(days=40)]
+        report["greeks"] = greeks_all(store, symbol, start, end + timedelta(days=40))
         if FYERS_EXCHANGE.get(symbol) == "NSE":
             need = set()
             for exp in expiries:
@@ -444,6 +474,7 @@ def capture(store: Store, fyers: Fyers, symbol: str, day: date, expiries_ahead: 
     pick = contracts[contracts["expiry"].isin(expiries) & (contracts["strike"] >= lo - width * step)
                      & (contracts["strike"] <= hi + width * step)]
     added = 0
+    touched: set = set()
     lots = store.lots(symbol)
     for row in pick.itertuples():
         bars = candles_frame(fyers.history(row.ticker, since, day))
@@ -451,13 +482,18 @@ def capture(store: Store, fyers: Fyers, symbol: str, day: date, expiries_ahead: 
             continue
         bars.insert(2, "strike", row.strike)
         bars.insert(3, "right", row.right)
-        added += merge_options(store, symbol, row.expiry, bars[["ts", "day", "strike", "right", *PRICE, "volume", "oi"]])
+        if merge_options(store, symbol, row.expiry, bars[["ts", "day", "strike", "right", *PRICE, "volume", "oi"]]):
+            added += 1
+            touched.add(row.expiry)
         lots[row.expiry.isoformat()] = row.lot
     _save_json(store.options_dir(symbol) / "lots.json", lots)
+    for exp in touched:
+        add_greeks(store, symbol, exp, force=True)
     queue.setdefault("captured_until", {})[symbol] = day.isoformat()
     queue.setdefault("first_capture", {}).setdefault(symbol, since.isoformat())
     _save_queue(store, queue)
-    return {"symbol": symbol, "days": f"{since}..{day}", "contracts": len(pick), "bars": added, "calls": fyers.calls}
+    return {"symbol": symbol, "days": f"{since}..{day}", "contracts": len(pick), "contracts_with_new_bars": added,
+            "calls": fyers.calls}
 
 
 def expired_ticker(symbol: str, expiry: date, strike: float, right: str, monthly: bool) -> str:
@@ -537,7 +573,10 @@ def fill_expired(store: Store, fyers: Fyers, budget: int = EXPIRED_PER_DAY) -> d
         if not frame.empty:
             frame.insert(2, "strike", float(t["strike"]))
             frame.insert(3, "right", t["right"])
-            bars += merge_options(store, t["symbol"], exp, frame[["ts", "day", "strike", "right", *PRICE, "volume", "oi"]])
+            new = merge_options(store, t["symbol"], exp, frame[["ts", "day", "strike", "right", *PRICE, "volume", "oi"]])
+            bars += new
+            if new:
+                add_greeks(store, t["symbol"], exp, force=True)
         done += 1
     q["todo"] = todo
     q["used"] = {today: used}

@@ -45,6 +45,8 @@ settled at intrinsic value against the index close.
 | `lot_size(inst)` | units per lot for that contract |
 | `price(inst)` | last traded price up to now, or None if it has not traded |
 | `bars(inst, n=None)` | that option's bars today so far (NaN rows = no trade in that bar) |
+| `iv(inst)` | implied volatility now (0.15 = 15%), or None |
+| `greeks(inst)` | `{"iv", "delta", "gamma", "theta", "vega", "fwd"}` now, per unit (× `lot_size` for a lot): theta ₹/calendar day (negative = you lose it when long), vega ₹ per 1 IV point, fwd = the market's forward; or None |
 | `buy(inst, lots=1, tag="")`, `sell(inst, lots=1, tag="")` | market orders, next bar's open; selling opens a short |
 | `stop(inst, trigger, tag="stop")` | stop-loss on the open position: a short is bought back when a later bar's high reaches `trigger`, a long sold when its low does; replaces the previous stop on `inst` |
 | `cancel_stop(inst)`, `close(inst, tag)`, `close_all(tag)` | cancel a stop; close one position / all at the next bar's open |
@@ -52,6 +54,10 @@ settled at intrinsic value against the index close.
 | `entry_price(inst)` | average fill price of the open position (slippage included) |
 | `equity()`, `cash`, `pnl_today()` | account value at last prices; cash; P&L since today's open |
 | `log(text)` | a line in the run's log |
+
+IV and Greeks are stored with the data (Black-76 on the forward from put-call parity, r = 6.5%, time in calendar
+minutes to 15:30 on expiry day). Expected decay over a hold of h minutes ≈ −theta × h / 1440 per unit; as a share
+of the premium: that ÷ `price(leg)`.
 
 Typical intraday shape: enter at a time (`ctx.time.strftime("%H:%M") == "09:20"`), protect with
 `ctx.stop(...)`, exit with `ctx.close_all()` at a time, or let the engine settle at expiry.
