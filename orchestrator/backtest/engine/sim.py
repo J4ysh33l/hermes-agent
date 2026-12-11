@@ -17,11 +17,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .bars import TIMEFRAMES, Series, bucket
+from .bars import TIMEFRAMES, Series, bucket, ffill
 from .book import Book, Inst
 from .costs import Costs
+from .greeks import decode
 from .store import BARS_A_DAY, OPEN_MINUTE, Store
 
+GREEKS = ("iv", "delta", "gamma", "theta", "vega", "fwd")
 WAIT_BARS = 5  # a market order with no trade in this many bars is dropped (illiquid strike)
 MAX_LOG = 400  # strategy log lines kept
 
@@ -143,6 +145,7 @@ class Intraday(_Base):
         self.b = 0
         self.spot_s: Series | None = None
         self.chains: dict[date, dict[tuple[float, str], Series]] = {}
+        self.greeks: dict[date, dict[tuple[float, str], dict]] = {}
         self.carry: dict[Inst, float] = {}  # last price of positions held overnight (marking)
         self.day_start = self.book.capital
 
@@ -156,6 +159,7 @@ class Intraday(_Base):
                 arr[k][m] = idx[k].to_numpy(dtype=float)
         self.spot_s = Series(*bucket(arr["open"], arr["high"], arr["low"], arr["close"], arr["volume"], self.k))
         self.chains = {}
+        self.greeks = {}
 
     def chain(self, expiry: date) -> dict[tuple[float, str], Series]:
         if expiry in self.chains:
@@ -175,8 +179,31 @@ class Intraday(_Base):
             o, h, l, c, v = bucket(fields["open"], fields["high"], fields["low"], fields["close"], fields["volume"], self.k)
             for i, (strike, right) in enumerate(keys):
                 out[(float(strike), str(right))] = Series(o[i], h[i], l[i], c[i], v[i])
+            if "iv" in df:  # stored IV/Greeks: each bar keeps the last value, carried forward
+                greek = {}
+                for name in GREEKS[:-1]:
+                    a = np.full((len(keys), BARS_A_DAY), np.nan)
+                    a[row, minute] = decode(df, name)
+                    greek[name] = ffill(bucket(a, a, a, a, a, self.k)[3])
+                f = np.full(BARS_A_DAY, np.nan)
+                fw = self.store.forward_day(self.symbol, expiry, self.day)
+                if fw is not None and len(fw):
+                    f[fw["minute"].to_numpy(dtype=int)] = fw["fwd"].to_numpy(dtype=float)
+                greek["fwd"] = np.broadcast_to(ffill(bucket(f, f, f, f, f, self.k)[3]), (len(keys), self.nbars))
+                self.greeks[expiry] = {(float(k), str(r)): {n: greek[n][i] for n in GREEKS}
+                                       for i, (k, r) in enumerate(keys)}
         self.chains[expiry] = out
         return out
+
+    def greeks_of(self, inst: Inst) -> dict | None:
+        """IV and Greeks of an option at the current bar (the last stored values), or None."""
+        if inst.kind != "OPT" or inst.expiry is None:
+            return None
+        self.chain(inst.expiry)
+        g = self.greeks.get(inst.expiry, {}).get((float(inst.strike), inst.right))
+        if g is None or np.isnan(g["iv"][self.b]):
+            return None
+        return {n: float(g[n][self.b]) for n in GREEKS}
 
     def series(self, inst: Inst) -> Series | None:
         if inst.kind == "IDX":

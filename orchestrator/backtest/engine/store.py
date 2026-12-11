@@ -20,6 +20,7 @@ from datetime import date
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 OPEN_MINUTE = 9 * 60 + 15
@@ -35,6 +36,25 @@ def minute_of(ts: pd.Series) -> pd.Series:
 def in_session(df: pd.DataFrame) -> pd.DataFrame:
     m = minute_of(df["ts"])
     return df[(m >= 0) & (m < BARS_A_DAY)]
+
+
+SPLIT_DOWN, SPLIT_UP = -0.30, 0.45  # overnight jumps beyond these are corporate actions, not trading
+
+
+def adjust_splits(df: pd.DataFrame) -> pd.DataFrame:
+    """The bhavcopy's previous close is NOT adjusted for splits and bonuses (NESTLEIND's 1:10 split on 2024-01-05 shows
+    as -90%). A day whose open is beyond -30% / +45% of the previous close is treated as a corporate action, and every
+    earlier bar of that stock is scaled by open ÷ previous close (volume inversely), so returns are continuous."""
+    df = df.sort_values(["symbol", "day"]).reset_index(drop=True)
+    gap = df["open"] / df["prev_close"] - 1
+    action = ((gap < SPLIT_DOWN) | (gap > SPLIT_UP)) & (df["prev_close"] > 0)
+    ratio = np.where(action, df["open"] / df["prev_close"], 1.0)
+    # factor for a bar = product of the ratios of all LATER actions of the same stock
+    later = pd.Series(ratio, index=df.index).groupby(df["symbol"]).transform(lambda r: r[::-1].cumprod()[::-1].shift(-1).fillna(1.0))
+    for k in PRICE:
+        df[k] = df[k] * later
+    df["volume"] = df["volume"] / later
+    return df.drop(columns=["prev_close"])
 
 
 class Store:
@@ -78,6 +98,16 @@ class Store:
         df = pd.read_parquet(self.options_path(symbol, expiry))
         df["minute"] = minute_of(df["ts"]).astype("int16")
         return df
+
+    @lru_cache(maxsize=6)
+    def _fwd_frame(self, symbol: str, expiry: date) -> pd.DataFrame | None:
+        path = self.options_dir(symbol) / "fwd" / f"{expiry.isoformat()}.parquet"
+        return pd.read_parquet(path) if path.is_file() else None
+
+    def forward_day(self, symbol: str, expiry: date, day: date) -> pd.DataFrame | None:
+        """The forward per minute on ``day`` (minute, fwd), when Greeks are stored."""
+        f = self._fwd_frame(symbol, expiry)
+        return None if f is None else f[f["day"] == day.isoformat()]
 
     def options_day(self, symbol: str, expiry: date, day: date) -> pd.DataFrame:
         """That expiry's bars on ``day`` (empty when none)."""
@@ -127,14 +157,15 @@ class Store:
         return sorted(d for d in days if start <= d <= end)
 
     def stocks_daily(self, start: date, end: date, symbols: list[str] | None = None) -> pd.DataFrame:
-        """Cash-market daily bars (series EQ) between two days: day, symbol, open, high, low, close, volume."""
+        """Cash-market daily bars (series EQ) between two days: day, symbol, open, high, low, close, volume,
+        back-adjusted for splits and bonuses (``adjust_splits``)."""
         frames = []
         for day in self.bhav_days("cm", start, end):
             df = self.bhav("cm", day)
             df = df[df["series"] == "EQ"]
             if symbols:
                 df = df[df["symbol"].isin(symbols)]
-            frames.append(df.assign(day=day)[["day", "symbol", *PRICE, "volume"]])
+            frames.append(df.assign(day=day)[["day", "symbol", *PRICE, "prev_close", "volume"]])
         if not frames:
             return pd.DataFrame(columns=["day", "symbol", *PRICE, "volume"])
-        return pd.concat(frames, ignore_index=True)
+        return adjust_splits(pd.concat(frames, ignore_index=True))

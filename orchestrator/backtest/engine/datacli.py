@@ -6,6 +6,7 @@ JSON object (``{"ok": true, …}`` or ``{"ok": false, "error": "…"}``).
 - ``capture NIFTY SENSEX``        Fyers: today's 1-minute bars of live contracts near the money (daily, after close)
 - ``gap NIFTY``                   Fyers: index bars since the stored data ends, and queue the expired contracts
 - ``expired``                     Fyers: spend today's 10 expired-contract requests on the queue
+- ``greeks NIFTY SENSEX``         IV and Greeks for every stored expiry that lacks them (one-off backfill)
 Fyers needs ``FYERS_APP_ID`` and ``FYERS_ACCESS_TOKEN`` in the environment (Hermes passes them).
 """
 
@@ -31,6 +32,8 @@ def main(argv: list[str] | None = None) -> int:
             out = datasync.ensure(store, spec, keep_stock_options=os.environ.get("KEEP_STOCK_OPTIONS") == "1")
         elif command == "status":
             out = datasync.status(store)
+        elif command == "greeks":
+            out = {"greeks": [datasync.greeks_all(store, s.upper()) for s in rest]}
         elif command in ("capture", "gap", "expired"):
             fy = datasync.Fyers(os.environ.get("FYERS_APP_ID", ""), os.environ.get("FYERS_ACCESS_TOKEN", ""))
             today = date.fromisoformat(os.environ["TODAY"]) if os.environ.get("TODAY") else date.today()

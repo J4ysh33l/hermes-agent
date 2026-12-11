@@ -90,6 +90,13 @@ development machine holding no secrets.
 The on-demand rule ("download only when I ask for a strategy") holds for Hugging Face and the bhavcopy. Fyers is the
 exception you asked for: it is captured daily, because after expiry only 10 contracts a day can be fetched.
 
+**IV and Greeks, stored once.** Every option bar gets `fwd`, `iv`, `delta`, `gamma`, `theta`, `vega` on import
+(`engine/greeks.py`: Black-76 on the market's forward from put-call parity, r = 6.5%, calendar minutes to 15:30 on
+expiry). Imports and the daily Fyers capture add them as files arrive; `run_data.py <data> greeks NIFTY SENSEX` backfills
+what is already stored. Strategies read them with `ctx.iv(leg)` / `ctx.greeks(leg)`, never recomputing. No free source
+publishes historical IV (it is always computed from prices with a model); once Fyers is connected, its Greeks
+(expired-contracts endpoint, `include_greeks=1`) can be compared with ours on a sample.
+
 **How far the 1-minute options can be trusted.** Each expiry is checked against NSE's bhavcopy on the days it
 is the nearest expiry (`engine/verify.py`, scores in `options/<SYMBOL>/quality.json`). On real NIFTY data
 (May-Sep 2025):
@@ -138,7 +145,7 @@ Storage: about 4-5 MB a NIFTY weekly expiry plus ~0.3 MB a bhavcopy day; 3 month
 | `sandbox.py`, `install.sh`, `launcher.py.template`, `requirements.txt` | the engine's install, the sandbox wrapper and self-test |
 | `fyers.py` | Fyers sign-in (daily refresh with the PIN, 15-day sign-in) |
 | `API.md` | the strategy interface the AI writes against |
-| `engine/` | the engine (numpy/pandas, its own venv): `store`, `bars`, `book`, `sim`, `api`, `costs` (+ yaml), `metrics`, `report`, `checks`, `run`, `datasync`, `verify`, `datacli` |
+| `engine/` | the engine (numpy/pandas, its own venv): `store`, `bars`, `book`, `sim`, `api`, `costs` (+ yaml), `metrics`, `report`, `checks`, `run`, `datasync`, `verify`, `greeks`, `datacli` |
 | `tests/test_backtest.py` | the flow with fake GitHub, Claude routine, Gemini, Telegram and runs |
 | `tests/test_engine.py`, `tests/synth.py` | the engine on a made-up market (needs the engine's packages; CI installs them) |
 

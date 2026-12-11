@@ -37,7 +37,8 @@ except ImportError:
 
 if HAVE:
     import synth
-    from orchestrator.backtest.engine import checks, datasync, metrics, run, verify
+    import numpy as np
+    from orchestrator.backtest.engine import checks, datasync, greeks, metrics, run, verify
     from orchestrator.backtest.engine.costs import Costs, Fill
     from orchestrator.backtest.engine.sim import Daily, Intraday
     from orchestrator.backtest.engine.store import Store
@@ -214,6 +215,23 @@ class Engine(unittest.TestCase):
         self.assertEqual(result.fills[0]["time"][:10], "2025-01-08")  # signal on the 7th, filled next open
         self.assertGreater(result.daily["equity"].iloc[-1], 100000)
 
+    def test_a_split_is_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp))
+            folder = Path(tmp) / "bhav" / "cm"
+            folder.mkdir(parents=True)
+            rows = [("2024-01-02", 2000, 2010, 1990, 2005, 2000), ("2024-01-03", 2006, 2030, 2000, 2020, 2005),
+                    ("2024-01-04", 203, 206, 201, 204, 2020), ("2024-01-05", 204, 208, 203, 207, 204)]  # 1:10 split
+            for d, o, h, l, c, pc in rows:
+                pd.DataFrame({"symbol": ["SPLITCO"], "series": ["EQ"], "open": [o], "high": [h], "low": [l], "close": [c],
+                              "last": [c], "prev_close": [pc], "volume": [1000]}).to_parquet(folder / f"{d}.parquet")
+            df = store.stocks_daily(date(2024, 1, 1), date(2024, 1, 31))
+            closes = df.set_index("day")["close"]
+            self.assertAlmostEqual(closes[date(2024, 1, 2)], 2005 * 203 / 2020, places=6)  # scaled to after the split
+            daily = closes.pct_change().dropna()
+            self.assertTrue((daily.abs() < 0.05).all(), daily)  # no fake -90% day
+            self.assertEqual(df.set_index("day")["volume"][date(2024, 1, 5)], 1000)
+
     def test_the_static_check(self):
         good = "import numpy as np\nPARAMS = {'a': 1}\nclass Strategy:\n    def on_bar(self, ctx):\n        pass\n"
         self.assertEqual(checks.static(good), [])
@@ -358,6 +376,61 @@ class DataSync(unittest.TestCase):
         again = datasync.fill_expired(self.store, FakeFyers(), budget=4)
         self.assertEqual(again["fetched"], 0)  # today's budget is spent
         self.assertTrue(self.store.options_path("NIFTY", date(2025, 1, 23)).is_file())
+
+
+@unittest.skipUnless(HAVE, "engine packages not installed")
+class Greeks(unittest.TestCase):
+    def test_black_76_matches_the_textbook_and_round_trips(self):
+        F, K, T, s = np.array([100.0]), np.array([100.0]), np.array([1.0]), np.array([0.2])
+        call = greeks.price(F, K, T, s, np.array([True]))[0]
+        put = greeks.price(F, K, T, s, np.array([False]))[0]
+        self.assertAlmostEqual(call, 7.9656 * np.exp(-greeks.RATE), places=3)  # Hull's ATM example, discounted
+        self.assertAlmostEqual(call - put, 0.0, places=6)  # put-call parity at the forward
+        Fs = np.array([24000.0, 24000, 24000, 24000])
+        Ks = np.array([23800.0, 24000, 24200, 24400])
+        Ts = np.array([2, 2, 2, 0.2]) / 365
+        rights = np.array([True, False, True, False])
+        true = np.array([0.12, 0.15, 0.18, 0.30])
+        p = greeks.price(Fs, Ks, Ts, true, rights)
+        self.assertTrue(np.allclose(greeks.implied(Fs, Ks, Ts, p, rights), true, atol=1e-4))
+        g = greeks.greeks(Fs, Ks, Ts, true, rights)
+        self.assertTrue(0 < g["delta"][0] < 1 and -1 < g["delta"][1] < 0)
+        self.assertTrue((g["theta"] < 0).all() and (g["vega"] > 0).all() and (g["gamma"] > 0).all())
+        self.assertTrue(np.isnan(greeks.implied(np.array([24000.0]), np.array([23000.0]), np.array([0.01]),
+                                                np.array([999.0]), np.array([True])))[0])  # below intrinsic: no IV
+
+    def test_the_forward_comes_from_put_call_parity(self):
+        ts = pd.to_datetime(["2025-06-10 10:00"] * 4)
+        df = pd.DataFrame({"ts": ts, "day": "2025-06-10", "strike": [24000.0, 24000, 24100, 24100],
+                           "right": ["CE", "PE", "CE", "PE"], "close": [150.0, 110, 100, 160]})
+        out, fwd = greeks.add(df, date(2025, 6, 12))
+        self.assertAlmostEqual(float(fwd["fwd"].iloc[0]), 24040, delta=1)  # 24000 + (150 - 110), barely discounted
+        self.assertTrue(out["iv"].notna().all())
+        self.assertEqual(str(out["iv"].dtype), "Int32")  # stored scaled, decoded on read
+        self.assertTrue((greeks.decode(out, "iv") > 0.05).all())
+
+    def test_strategies_read_the_stored_greeks_up_to_the_current_bar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp)
+            synth.write(data, n_days=3)
+            store = Store(data)
+            self.assertEqual(datasync.greeks_all(store, "NIFTY")["greeks_added"], len(store.expiries("NIFTY")))
+            self.assertEqual(datasync.greeks_all(store, "NIFTY")["greeks_added"], 0)  # stored once
+            seen = []
+            s = strategy("""
+                class Strategy:
+                    def on_bar(self, ctx):
+                        if ctx.bar in (0, 200):
+                            ce, pe = ctx.option(ctx.atm(), 'CE'), ctx.option(ctx.atm(), 'PE')
+                            self.seen.append((ctx.iv(ce), ctx.greeks(ce), ctx.greeks(pe)))
+                """)
+            s.seen = seen
+            Intraday({**SPEC, "end": "2025-01-06"}, store, Costs(), s).run(date(2025, 1, 6), date(2025, 1, 6))
+            iv, gc, gp = seen[0]
+            self.assertGreater(iv, 0.01)
+            self.assertTrue(0 < gc["delta"] < 1 and -1 < gp["delta"] < 0 and gc["theta"] < 0)
+            self.assertNotEqual(seen[0][1]["iv"], seen[1][1]["iv"])  # moves with the bar
+            self.assertGreater(seen[0][1]["fwd"], 19000)
 
 
 if __name__ == "__main__":
