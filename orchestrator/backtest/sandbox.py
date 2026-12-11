@@ -23,7 +23,9 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,6 +33,10 @@ HERE = Path(__file__).resolve().parent
 WRAPPER = "/usr/local/sbin/hermes-backtest-run"
 SANDBOX_ROOT = "/var/lib/hermes-backtest"
 JOB_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+# What Hermes takes from a run's out/ (written by the sandbox user): copied into report/ (Hermes' own) without
+# following links, regular files only, written by this run, size-capped. Hermes reads only report/.
+OUT_FILES = ("metrics.json", "daily.csv", "trips.csv", "fills.csv", "equity.png", "log.txt", "error.txt")
+MAX_OUT = 25_000_000
 
 RUN_JOB = '''"""Runs one backtest job in the sandbox. Written by orchestrator/backtest/sandbox.py; do not edit."""
 import os
@@ -143,14 +149,26 @@ class Runner:
             return ["sudo", "-n", WRAPPER, job, str(seconds)]
         return [str(self.python), "-I", str(self.lib / "run_job.py"), str(folder), str(self.data_dir)]  # development only
 
-    def outcome(self, job: str, code: int, log: str, seconds: float = 0.0) -> Outcome:
-        """How a finished run went, from its exit code, its log and its out/ folder."""
+    def collect(self, job: str, since: float = 0.0) -> Path:
+        """Copy this run's out/ files into report/ safely (see OUT_FILES); returns report/."""
         folder = self.job_dir(job)
-        if code == 0 and (folder / "out" / "metrics.json").is_file():
+        report = folder / "report"
+        shutil.rmtree(report, ignore_errors=True)
+        report.mkdir(parents=True, exist_ok=True)
+        for name in OUT_FILES:
+            data = read_regular(folder / "out" / name, since)
+            if data is not None:
+                (report / name).write_bytes(data)
+        return report
+
+    def outcome(self, job: str, code: int, log: str, seconds: float = 0.0, since: float = 0.0) -> Outcome:
+        """How a finished run went, from its exit code, its log and the files it wrote (``collect``)."""
+        report = self.collect(job, since)
+        if code == 0 and (report / "metrics.json").is_file():
             return Outcome(True, seconds)
-        err_file = folder / "out" / "error.txt"
+        err_file = report / "error.txt"
         if err_file.is_file():
-            return Outcome(False, seconds, err_file.read_text(encoding="utf-8")[-4000:])
+            return Outcome(False, seconds, err_file.read_text(encoding="utf-8", errors="replace")[-4000:])
         why = (log or "").strip()[-1500:]
         timed = code in (124,) or "RuntimeMaxSec" in why or "timeout" in why.lower()
         if code == 137 or "oom" in why.lower() or "memory" in why.lower():
@@ -159,19 +177,24 @@ class Runner:
 
     def backtest(self, job: str, seconds: int) -> Outcome:
         """Run the job's strategy and wait (tests, /backtest data checks); the cron uses procs instead."""
-        import time
         cmd = self.backtest_command(job, seconds)
-        started = time.monotonic()
+        since, started = time.time(), time.monotonic()
         try:
             done = self._run(cmd, capture_output=True, text=True, timeout=seconds + 60, env=_bare_env())
         except subprocess.TimeoutExpired:
             return Outcome(False, time.monotonic() - started, f"stopped after {seconds} s (time limit)", True)
-        return self.outcome(job, done.returncode, (done.stderr or "") + (done.stdout or ""), time.monotonic() - started)
+        return self.outcome(job, done.returncode, (done.stderr or "") + (done.stdout or ""), time.monotonic() - started,
+                            since)
 
     def data(self, *args: str, env: dict | None = None, timeout: int = 7200) -> dict:
         """A data job (our code, network on, not sandboxed); its JSON answer."""
         cmd = [str(self.python), "-I", str(self.lib / "run_data.py"), str(self.data_dir), *args]
-        done = self._run(cmd, capture_output=True, text=True, timeout=timeout, env={**_bare_env(), **(env or {})})
+        try:
+            done = self._run(cmd, capture_output=True, text=True, timeout=timeout, env={**_bare_env(), **(env or {})})
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "error": f"the data job ({args[0]}) took longer than {timeout // 60} minutes and was stopped"}
+        except OSError as exc:
+            return {"ok": False, "error": f"the engine could not start ({exc}): run orchestrator/backtest/install.sh"}
         line = (done.stdout or "").strip().splitlines()[-1:] or [""]
         try:
             return json.loads(line[0])
@@ -181,6 +204,29 @@ class Runner:
     def data_command(self, *args: str) -> list[str]:
         """The command line of a data job (for running it in the background)."""
         return [str(self.python), "-I", str(self.lib / "run_data.py"), str(self.data_dir), *args]
+
+
+def read_regular(path: Path, since: float = 0.0) -> bytes | None:
+    """A file's bytes if it is a regular file (not a link), written at or after ``since`` and under MAX_OUT;
+    else None. Opened with O_NOFOLLOW, so a link the sandboxed code planted can't point Hermes at its secrets."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_NONBLOCK", 0))
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_size > MAX_OUT or st.st_mtime < since - 2:
+            return None
+        chunks, left = [], st.st_size
+        while left > 0:
+            chunk = os.read(fd, min(left, 1 << 20))
+            if not chunk:
+                break
+            chunks.append(chunk)
+            left -= len(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
 
 
 def _bare_env() -> dict:

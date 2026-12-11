@@ -167,6 +167,8 @@ def hf_index(store: Store, symbol: str, end: date, files: list[str]) -> str:
         if have >= end.isoformat() or fresh:
             return f"index up to {have}"
     body = _get(HF_FILE.format(path=name), timeout=300)
+    if body is None:
+        raise SyncError(f"the Hugging Face index file for {symbol} is listed but missing (404)")
     df = pd.read_parquet(io.BytesIO(body))
     new = pd.DataFrame({"ts": _naive_ist(df["timestamp"])})
     new["day"] = new["ts"].dt.strftime("%Y-%m-%d")
