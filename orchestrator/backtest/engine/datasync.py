@@ -114,6 +114,7 @@ def normalize_options(df: pd.DataFrame) -> pd.DataFrame:
         out[k] = df[k].astype(float).to_numpy()
     out["volume"] = df["volume"].fillna(0).astype("int64").to_numpy()
     out["oi"] = df["open_interest" if "open_interest" in df else "oi"].fillna(0).astype("int64").to_numpy()
+    out = out.drop_duplicates(["ts", "strike", "right"], keep="first")  # older files repeat each row (seen 2021-2023)
     return in_session(out).sort_values(["strike", "right", "ts"]).reset_index(drop=True)
 
 

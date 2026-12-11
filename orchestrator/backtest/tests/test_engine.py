@@ -283,7 +283,7 @@ class DataSync(unittest.TestCase):
                             .tz_localize("Asia/Kolkata"), "open": [1.0, 2, 3], "high": [1.0, 2, 3], "low": [1.0, 2, 3],
                             "close": [1.0, 2, 3], "volume": [0, 75, 0], "open_interest": [1, 2, 3],
                             "strike": [22250] * 3, "option_type": ["CE"] * 3})
-        out = datasync.normalize_options(raw)
+        out = datasync.normalize_options(pd.concat([raw, raw]))  # the older files repeat every row
         self.assertEqual(list(out["ts"].dt.strftime("%H:%M")), ["09:15"])
         self.assertEqual((out["right"].iloc[0], out["strike"].iloc[0], out["day"].iloc[0]), ("CE", 22250.0, "2025-06-02"))
         added = datasync.merge_options(self.store, "NIFTY", date(2025, 6, 12), out)
