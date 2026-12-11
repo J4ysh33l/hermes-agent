@@ -215,6 +215,23 @@ class Engine(unittest.TestCase):
         self.assertEqual(result.fills[0]["time"][:10], "2025-01-08")  # signal on the 7th, filled next open
         self.assertGreater(result.daily["equity"].iloc[-1], 100000)
 
+    def test_a_split_is_not_a_crash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = Store(Path(tmp))
+            folder = Path(tmp) / "bhav" / "cm"
+            folder.mkdir(parents=True)
+            rows = [("2024-01-02", 2000, 2010, 1990, 2005, 2000), ("2024-01-03", 2006, 2030, 2000, 2020, 2005),
+                    ("2024-01-04", 203, 206, 201, 204, 2020), ("2024-01-05", 204, 208, 203, 207, 204)]  # 1:10 split
+            for d, o, h, l, c, pc in rows:
+                pd.DataFrame({"symbol": ["SPLITCO"], "series": ["EQ"], "open": [o], "high": [h], "low": [l], "close": [c],
+                              "last": [c], "prev_close": [pc], "volume": [1000]}).to_parquet(folder / f"{d}.parquet")
+            df = store.stocks_daily(date(2024, 1, 1), date(2024, 1, 31))
+            closes = df.set_index("day")["close"]
+            self.assertAlmostEqual(closes[date(2024, 1, 2)], 2005 * 203 / 2020, places=6)  # scaled to after the split
+            daily = closes.pct_change().dropna()
+            self.assertTrue((daily.abs() < 0.05).all(), daily)  # no fake -90% day
+            self.assertEqual(df.set_index("day")["volume"][date(2024, 1, 5)], 1000)
+
     def test_the_static_check(self):
         good = "import numpy as np\nPARAMS = {'a': 1}\nclass Strategy:\n    def on_bar(self, ctx):\n        pass\n"
         self.assertEqual(checks.static(good), [])
