@@ -7,6 +7,7 @@ import html
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
+from itertools import zip_longest
 from email.utils import parsedate_to_datetime
 from datetime import datetime
 
@@ -105,27 +106,32 @@ def _hacker_news(http: Http, topic: Topic, since: float) -> list[Item]:
 
 
 def fetch_topic(http: Http, topic: Topic, since: float) -> tuple[list[Item], list[str]]:
-    """All items for one topic newer than ``since``, newest first, plus per-feed errors."""
-    items: list[Item] = []
+    """All items for one topic newer than ``since``, one from each feed in turn (newest first), plus per-feed errors."""
+    feeds: list[list[Item]] = []  # one list a feed, publishers before searches
     errors: list[str] = []
-    urls = [(google_news_url(q), "") for q in topic.queries] + [(f, _site(f)) for f in topic.feeds]
+    urls = [(f, _site(f)) for f in topic.feeds] + [(google_news_url(q), "") for q in topic.queries]
     for url, pub in urls:
         try:
-            items += parse_feed(http.request("GET", url).text(), pub)
+            feeds.append(parse_feed(http.request("GET", url).text(), pub))
         except (HttpError, SourceError) as exc:
             errors.append(f"{topic.name}: {urllib.parse.urlsplit(url).netloc} ({exc})")
     if topic.hacker_news:
         try:
-            items += _hacker_news(http, topic, since)
+            feeds.insert(len(topic.feeds), _hacker_news(http, topic, since))
         except (HttpError, ValueError) as exc:
             errors.append(f"{topic.name}: Hacker News ({exc})")
-    fresh = {i.uid: i.with_topic(topic.name) for i in items if i.ts == 0 or i.ts >= since}
-    newest = sorted(fresh.values(), key=lambda i: i.ts, reverse=True)
-    return _dedupe_titles(newest), errors
+    fresh = [sorted((i.with_topic(topic.name) for i in feed if i.ts == 0 or i.ts >= since),
+                    key=lambda i: i.ts, reverse=True) for feed in feeds]
+    return _dedupe_titles(_in_turn(fresh)), errors
+
+
+def _in_turn(feeds: list[list[Item]]) -> list[Item]:
+    """One item from each feed in turn, so a feed that posts all day cannot fill the topic's ``per_run``."""
+    return [item for row in zip_longest(*feeds) for item in row if item is not None]
 
 
 def _dedupe_titles(items: list[Item]) -> list[Item]:
-    """The same story arrives from several feeds and queries; keep its first (newest) copy."""
+    """The same story arrives from several feeds and queries; keep its first copy."""
     seen: set[str] = set()
     out = []
     for item in items:

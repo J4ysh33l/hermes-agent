@@ -344,7 +344,9 @@ class ChatCommands(BriefCase):
         self.run_brief(services())
         http = services()
         text = self.chat("more", http)
-        self.assertIn("All items", text)
+        self.assertIn("All headlines", text)
+        self.assertNotIn("vendor quote", text, "Slack stays out unless asked for")
+        self.assertIn("vendor quote", self.chat("more all", http))
         self.assertIn("BMC budget passed", text)
         self.assertEqual(http.calls, [])
 
@@ -386,6 +388,12 @@ class Units(unittest.TestCase):
         text = self.render(items, {n: f"point {n}" for n in "1234"})
         self.assertIn("**#ops**\n• point 1 (Asha)\n• point 3 (Asha)\n\n**#dev**\n• point 2 (Asha)", text)
         self.assertIn("**#core · Core**\n• point 4 (Asha)", text)
+
+    def test_a_topic_takes_one_item_from_each_feed_in_turn(self):
+        def item(uid: str) -> Item:
+            return Item(uid=uid, source="news", title=uid, ts=1)
+        mixed = news._in_turn([[item("a1"), item("a2"), item("a3")], [], [item("b1")]])
+        self.assertEqual([i.uid for i in mixed], ["a1", "b1", "a2", "a3"])
 
     def test_quiet_mail_accounts_share_one_line(self):
         from datetime import datetime

@@ -75,7 +75,7 @@ def keep(items: list[Item], settings: Settings, is_seen) -> tuple[list[Item], li
 
 
 def cap_news(news: list[Item], settings: Settings) -> list[Item]:
-    """At most ``per_run`` newest items per topic go to the model."""
+    """At most ``per_run`` items per topic, in the order the news source mixed its feeds, go to the model."""
     limits = {t.name: t.per_run for t in settings.all_topics()}
     used: dict[str, int] = {}
     out = []

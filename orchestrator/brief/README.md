@@ -4,7 +4,7 @@ One Telegram message at 8:15 IST, in fixed sections: 📈 Markets, ✉️ Gmail 
 📧 Outlook, 💬 Slack (direct messages, then a heading per channel with its points) and 📰 News (up to 8
 headlines, by topic); one price, message or headline a line. **One**
 Gemini call picks and summarises both the headlines and up to 15 work items. No links, to save
-space: every URL is kept in the saved edition for when you ask. `/brief more` lists everything else.
+space: every URL is kept in the saved edition for when you ask. `/brief more` lists every headline.
 
 ## How a run works
 
@@ -14,7 +14,7 @@ space: every URL is kept in the saved edition for when you ask. `/brief more` li
                Yahoo Finance: indices, India VIX, US 10Y, USD/INR, gold; IBJA India gold scripts
   2. filter    drop seen, newsletters, one-time codes, sign-in/security notices, muted;  scripts
                money/HR mail listed, not sent;
-               cap news per topic; fit everything into ~11k tokens
+               cap news per topic, one from each feed in turn; fit everything into ~11k tokens
   3. rank      ONE call: Gemini 3.1 Flash-Lite → 3.5 Flash-Lite → Gemma 4               model
                (no call at all when nothing new; unranked list if every model fails)
   4. render    Markets, Gmail, Outlook, Slack, News sections + what failed;             scripts
@@ -39,7 +39,7 @@ sign-in/security notices (`mail.noise_subject_patterns`) are dropped entirely.
 
 | Command | Does |
 |---|---|
-| `/brief more` | every candidate item from today's brief, grouped by channel, mail account or topic |
+| `/brief more` / `more all` | every headline from today's brief by topic; `all` adds the Slack and mail items |
 | `/brief topics` | topics, followed searches, watchlist, mutes |
 | `/brief watch NVDA` / `unwatch` | add or remove a stock in the markets block (Yahoo symbol: `RELIANCE.NS`, `TCS.NS`, `AAPL`) |
 | `/brief follow electric vehicles` / `unfollow` | add a Google News search as an extra topic |

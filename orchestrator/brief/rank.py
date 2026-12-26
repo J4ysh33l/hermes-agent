@@ -20,7 +20,11 @@ from .settings import ModelChoice, Settings
 MAX_OUTPUT_TOKENS = 2000  # up to top_items + work_items lines of JSON
 
 INSTRUCTIONS = """You write a busy founder's 8am brief (Mumbai, India). It has two lists.
-"news": the {n} most important news items, by these interests and weights: {topics}.
+"news": up to {n} of the most important news items, by these interests and weights: {topics}.
+A news item earns its place by consequence: a decision, a launch, money raised, a number or a change that
+affects business, technology or life in the city. Leave out stock tips and price targets, opinion, lists,
+promotions, ceremonies, statements by politicians and single crimes. Fewer good items beat a full list. Cover
+every topic that has a worthy item, with more from the heavier ones.
 "work": up to {w} Slack, Gmail and Outlook items worth reading, most important first. Items that need
 a reply, a decision or carry a deadline come first. Slack groups, by weight: {groups}.
 {avoid}Skip routine notifications, automated alerts that need no action, and duplicates of the same story.

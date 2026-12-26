@@ -22,7 +22,8 @@ TICKER = re.compile(r"^[A-Z0-9^][A-Z0-9.^=\-]{0,14}$")
 MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
 CHAT_HELP = """**/brief** — morning brief (sent 8:15 IST). No command here uses the AI model.
-/brief more — every item from today's brief
+/brief more — every headline from today's brief
+/brief more all — Slack and mail items too
 /brief topics — topics, watchlist and mutes
 /brief watch NVDA — add a stock to the markets block (Yahoo symbol, e.g. RELIANCE.NS)
 /brief unwatch NVDA
@@ -98,9 +99,9 @@ def cmd_topics(ctx: Context, _arg: str = "") -> str:
     return "\n".join(lines)
 
 
-def cmd_more(ctx: Context, _arg: str = "") -> str:
+def cmd_more(ctx: Context, arg: str = "") -> str:
     edition = ctx.store.latest_edition()
-    return render.more_text(edition) if edition else "No brief has run yet."
+    return render.more_text(edition, everything=arg.strip().lower() == "all") if edition else "No brief has run yet."
 
 
 def _pref_command(field: str, adding: bool, label: str) -> Callable[[Context, str], str]:

@@ -175,7 +175,7 @@ def _news_section(picked: list[Item], lines: dict[str, str]) -> list[str]:
 def _more_line(rest: list[Item]) -> list[str]:
     counts = [(SOURCE_LABELS[s], sum(1 for i in rest if i.source == s)) for s in (*WORK_SOURCES, "news")]
     shown = " · ".join(f"{n} {label}" for label, n in counts if n)
-    return ["", f"Not shown: {shown}. Full list: /brief more"] if shown else []
+    return ["", f"Not shown: {shown}. All headlines: /brief more"] if shown else []
 
 
 def brief_text(
@@ -233,14 +233,15 @@ def _problems(results: list[SourceResult], markets: Markets | None, model: str, 
     return ["", *notes] if notes else []
 
 
-def more_text(edition: dict) -> str:
-    top = edition.get("top") or []
-    rest = edition.get("rest") or []
-    if not top and not rest:
-        return "Nothing saved for the latest brief."
-    out = [f"**All items · {edition.get('day', '')}** ({len(top) + len(rest)})"]
+def more_text(edition: dict, everything: bool = False) -> str:
+    """Every headline of the edition by topic; with ``everything``, Slack and mail too."""
+    items = [i for i in (edition.get("top") or []) + (edition.get("rest") or [])
+             if everything or i.get("source") == "news"]
+    if not items:
+        return "Nothing saved for the latest brief." if everything else "No headlines in the latest brief."
+    out = [f"**{'All items' if everything else 'All headlines'} · {edition.get('day', '')}** ({len(items)})"]
     groups: dict[str, list[dict]] = {}
-    for item in top + rest:
+    for item in items:
         by_place = item.get("source") in ("slack", "gmail")
         key = ((item.get("where") or "").removesuffix(" (thread)") if by_place else item.get("topic")) \
             or SOURCE_LABELS.get(item.get("source", ""), item.get("source", ""))
@@ -250,10 +251,10 @@ def more_text(edition: dict) -> str:
         out += ["", f"**{plain(key)}**"]
         for item in entries:
             if shown >= MORE_LIMIT:
-                out.append(f"… and {len(top) + len(rest) - shown} more in the saved edition file.")
+                out.append(f"… and {len(items) - shown} more in the saved edition file.")
                 return "\n".join(out)
             by_place = item.get("source") in ("slack", "gmail")
-            where = "" if by_place or not item.get("where") else f"{plain(item['where'])}: "
-            out.append(f"• {where}{plain(item.get('title', ''))}")
+            where = "" if by_place or not item.get("where") else f" ({plain(item['where'])})"
+            out.append(f"• {plain(item.get('title', ''))}{where}")
             shown += 1
     return "\n".join(out)

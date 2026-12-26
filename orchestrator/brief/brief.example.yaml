@@ -24,59 +24,42 @@ sources:
 # Each topic is read from Google News RSS searches (last 24 h, India edition) and/or publisher
 # RSS feeds. hacker_news: true also pulls Hacker News top stories that match the keywords.
 # weight: 1 = normal, 2 = favour it when ranking, 0.5 = only if it is big.
+# Publishers' own feeds only. `queries: ["..."]` adds a Google News search to a topic: wide, but any site can turn up.
 topics:
   - name: AI and tech
     weight: 1.5
-    queries: ["artificial intelligence", "OpenAI OR Anthropic OR DeepMind OR Nvidia", "AI regulation"]
     feeds:
-      - https://techcrunch.com/category/artificial-intelligence/feed/
       - https://www.theverge.com/rss/index.xml
       - https://feeds.arstechnica.com/arstechnica/index
-      - https://www.economist.com/science-and-technology/rss.xml
+      - https://www.technologyreview.com/feed/
+      - https://techcrunch.com/category/artificial-intelligence/feed/
     hacker_news: true
     keywords: [ai, llm, gpt, claude, gemini, openai, anthropic, nvidia, model, chip, robot]
-    per_run: 10
+    per_run: 12
 
   - name: Startups and funding
     weight: 1.5
-    queries: ["Indian startup funding", "startup raises Series A OR Series B", "venture capital fund India"]
     feeds:
       - https://inc42.com/feed/
-      - https://yourstory.com/feed
+      - https://entrackr.com/rss
       - https://economictimes.indiatimes.com/tech/rssfeeds/13357270.cms
-      - https://techcrunch.com/feed/
-    per_run: 8
+    per_run: 12
 
   - name: Markets and economy
     weight: 1
-    queries: ["Sensex Nifty today", "Wall Street stocks close", "RBI OR Federal Reserve rates"]
     feeds:
-      - https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms
-      - https://www.livemint.com/rss/markets
-      - https://www.business-standard.com/rss/markets-106.rss
+      - https://www.livemint.com/rss/companies
       - https://feeds.bbci.co.uk/news/business/rss.xml
       - https://www.economist.com/finance-and-economics/rss.xml
-      - https://www.economist.com/business/rss.xml
-    per_run: 6
-
-  - name: Politics and policy
-    weight: 1
-    queries: ["India politics", "Parliament India bill policy", "world news geopolitics"]
-    feeds:
-      - https://www.thehindu.com/news/national/feeder/default.rss
-      - https://indianexpress.com/section/india/feed/
-      - https://feeds.bbci.co.uk/news/world/rss.xml
-      - https://www.economist.com/leaders/rss.xml
-      - https://www.economist.com/international/rss.xml
-      - https://www.economist.com/asia/rss.xml
-    per_run: 6
+    per_run: 9
 
   - name: Mumbai and Maharashtra
-    weight: 1.5
-    queries: ["Mumbai", "Maharashtra government", "BMC Mumbai"]
+    weight: 1
     feeds:
       - https://www.hindustantimes.com/feeds/rss/cities/mumbai-news/rssfeed.xml
-    per_run: 8
+      - https://indianexpress.com/section/cities/mumbai/feed/
+      - https://www.thehindu.com/news/cities/mumbai/feeder/default.rss
+    per_run: 9
 
 # ---------------------------------------------------------------- markets (no model call)
 # Yahoo Finance symbols. Add single stocks from Telegram: /brief watch NVDA (kept in prefs.json).
