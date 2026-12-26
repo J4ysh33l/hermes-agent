@@ -215,7 +215,7 @@ Pronoun optional).
   the Teams meeting and the slots stay on your calendar.
 - **Install:** `orchestrator/brief/install.sh` writes the launchers (`hr_payslips.py`, `hr_inbox.py`)
   and creates `$HERMES_HOME/hr/templates/`; add the `hr-inbox` cron it prints.
-- **Libraries:** python-docx and openpyxl, from the `documents` extra.
+- **Libraries:** python-docx and openpyxl, installed by Hermes from `orchestrator/plugin/plugin.yaml`.
 
 ## Tested
 

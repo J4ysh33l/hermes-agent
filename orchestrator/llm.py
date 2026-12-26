@@ -32,16 +32,20 @@ def _text(data: dict[str, Any]) -> str:
 
 def gemini(http, api_key: str, model: str, prompt: str, *, workflow: str, step: str, json_mode: bool = False,
            max_output_tokens: int = 1200, temperature: float = 0.2, schema: dict[str, Any] | None = None,
-           files: tuple[tuple[str, str], ...] = ()) -> str:
+           files: tuple[tuple[str, str], ...] = (), inline: tuple[tuple[str, bytes], ...] = ()) -> str:
     """One generateContent call. Raises whatever ``http`` raises; the usage line is written first.
     ``schema`` (JSON mode only) makes the API enforce the answer's shape, e.g. an ``enum`` of allowed ids.
-    ``files``: (mime type, file uri) pairs from ``upload``, sent before the prompt (audio, documents)."""
+    ``files``: (mime type, file uri) pairs from ``upload``, sent before the prompt (audio, documents).
+    ``inline``: (mime type, bytes) pairs sent inside the request itself, for small files (the whole request
+    must stay under 20 MB): one call instead of upload, wait, call and delete."""
     config: dict[str, Any] = {"temperature": temperature, "maxOutputTokens": max_output_tokens}
     if json_mode:
         config["responseMimeType"] = "application/json"
         if schema:
             config["responseSchema"] = schema
-    parts = [{"file_data": {"mime_type": mime, "file_uri": uri}} for mime, uri in files] + [{"text": prompt}]
+    parts = [{"file_data": {"mime_type": mime, "file_uri": uri}} for mime, uri in files]
+    parts += [{"inline_data": {"mime_type": mime, "data": base64.b64encode(raw).decode("ascii")}} for mime, raw in inline]
+    parts.append({"text": prompt})
     body = {"contents": [{"role": "user", "parts": parts}], "generationConfig": config}
     return _text(_gemini_call(http, api_key, model, body, workflow, step))
 
