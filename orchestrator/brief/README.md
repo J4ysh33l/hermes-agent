@@ -1,7 +1,8 @@
 # Morning brief
 
 One Telegram message at 8:15 IST, in fixed sections: 📈 Markets, ✉️ Gmail (grouped by account),
-📧 Outlook, 💬 Slack (direct messages, then channels) and 📰 News (the top 8 headlines). **One**
+📧 Outlook, 💬 Slack (direct messages, then a heading per channel with its points) and 📰 News (up to 8
+headlines, by topic); one price, message or headline a line. **One**
 Gemini call picks and summarises both the headlines and up to 15 work items. No links, to save
 space: every URL is kept in the saved edition for when you ask. `/brief more` lists everything else.
 
@@ -17,7 +18,7 @@ space: every URL is kept in the saved edition for when you ask. `/brief more` li
   3. rank      ONE call: Gemini 3.1 Flash-Lite → 3.5 Flash-Lite → Gemma 4               model
                (no call at all when nothing new; unranked list if every model fails)
   4. render    Markets, Gmail, Outlook, Slack, News sections + what failed;             scripts
-               lowest-ranked work items fold into "+N more" past one Telegram message
+               lowest-ranked work items fold into "Not shown" past one Telegram message
   5. save      editions/YYYY-MM-DD.{json,txt}; seen ids; per-source watermarks          scripts
   stdout → Hermes delivers it to Telegram
 ```
@@ -38,10 +39,11 @@ sign-in/security notices (`mail.noise_subject_patterns`) are dropped entirely.
 
 | Command | Does |
 |---|---|
-| `/brief more` | every candidate item from today's brief, grouped by topic |
+| `/brief more` | every candidate item from today's brief, grouped by channel, mail account or topic |
 | `/brief topics` | topics, followed searches, watchlist, mutes |
 | `/brief watch NVDA` / `unwatch` | add or remove a stock in the markets block (Yahoo symbol: `RELIANCE.NS`, `TCS.NS`, `AAPL`) |
 | `/brief follow electric vehicles` / `unfollow` | add a Google News search as an extra topic |
+| `/brief hide politics` / `unhide` | no news on a subject: topics with that word in their name are not read, and the model skips such stories under other topics |
 | `/brief mute cricket` / `unmute` | drop items containing a word |
 | `/brief mutesender noreply@x.com` / `unmutesender` | drop a sender |
 

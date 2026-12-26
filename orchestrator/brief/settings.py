@@ -47,6 +47,7 @@ class Prefs:
     muted_words: tuple[str, ...] = ()
     muted_senders: tuple[str, ...] = ()
     followed: tuple[str, ...] = ()  # extra free-text topics, searched on Google News
+    hidden_topics: tuple[str, ...] = ()  # words: a brief.yaml topic whose name has one is not read, and the model skips such news
 
     @classmethod
     def load(cls, path: Path) -> Prefs:
@@ -95,7 +96,8 @@ class Settings:
 
     def all_topics(self) -> tuple[Topic, ...]:
         extra = tuple(Topic(name=f, queries=(f,), weight=1.5, per_run=5) for f in self.prefs.followed)
-        return self.topics + extra
+        hidden = self.prefs.hidden_topics
+        return tuple(t for t in self.topics if not any(h in t.name.lower() for h in hidden)) + extra
 
     def all_symbols(self) -> tuple[Symbol, ...]:
         known = {s.symbol for s in self.markets}

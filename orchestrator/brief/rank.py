@@ -23,9 +23,9 @@ INSTRUCTIONS = """You write a busy founder's 8am brief (Mumbai, India). It has t
 "news": the {n} most important news items, by these interests and weights: {topics}.
 "work": up to {w} Slack, Gmail and Outlook items worth reading, most important first. Items that need
 a reply, a decision or carry a deadline come first. Slack groups, by weight: {groups}.
-Skip routine notifications, automated alerts that need no action, and duplicates of the same story.
-Each line: one sentence, max 22 words, what it is and why it matters. Do not start with or repeat the
-sender's name; the brief shows it next to the line.
+{avoid}Skip routine notifications, automated alerts that need no action, and duplicates of the same story.
+Each line: one short sentence in plain words, max 15 words: the fact or what to do. Do not repeat the
+sender, the channel or the news source; the brief shows them next to the line.
 Return JSON only: {{"news": [{{"id": "<item id>", "line": "..."}}], "work": [{{"id": "<item id>", "line": "..."}}]}}
 Use only ids from the list. Never invent facts.
 
@@ -51,7 +51,10 @@ def build_prompt(items: list[Item], settings: Settings) -> tuple[str, dict[str, 
     ]
     topics = ", ".join(f"{t.name} ({t.weight:g})" for t in settings.all_topics())
     groups = ", ".join(f"{g} ({w:g})" for g, w in settings.slack_group_weights) or "all equal"
-    text = INSTRUCTIONS.format(topics=topics, groups=groups, n=settings.top_items, w=settings.work_items,
+    hidden = ", ".join(settings.prefs.hidden_topics)
+    avoid = (f"The reader does not want news about: {hidden}. Leave such stories out whatever topic they are listed\n"
+             "under, and give fewer news items rather than fill the list with them.\n") if hidden else ""
+    text = INSTRUCTIONS.format(avoid=avoid, topics=topics, groups=groups, n=settings.top_items, w=settings.work_items,
                               items="\n".join(rows))
     return text, by_id
 

@@ -28,6 +28,8 @@ CHAT_HELP = """**/brief** — morning brief (sent 8:15 IST). No command here use
 /brief unwatch NVDA
 /brief follow electric vehicles — add a news topic
 /brief unfollow electric vehicles
+/brief hide politics — no news on a subject, whatever topic it comes under
+/brief unhide politics
 /brief mute cricket — drop items containing a word
 /brief unmute cricket
 /brief mutesender noreply@example.com — drop a sender
@@ -86,8 +88,10 @@ def cmd_watch(ctx: Context, arg: str) -> str:
 
 def cmd_topics(ctx: Context, _arg: str = "") -> str:
     s = ctx.settings()
-    lines = ["**Topics**"] + [f"• {render.plain(t.name)} (weight {t.weight:g})" for t in s.topics]
+    lines = ["**Topics**"] + [f"• {render.plain(t.name)} (weight {t.weight:g})" for t in s.all_topics()
+                              if t.name not in s.prefs.followed]
     lines += [f"• {render.plain(f)} (followed)" for f in s.prefs.followed]
+    lines += [f"• {render.plain(h)} (hidden)" for h in s.prefs.hidden_topics]
     lines += ["", "**Watchlist**: " + (", ".join(s.prefs.watchlist) or "none")]
     lines += ["**Muted words**: " + (", ".join(s.all_muted_words()) or "none")]
     lines += ["**Muted senders**: " + (", ".join(s.all_muted_senders()) or "none")]
@@ -116,6 +120,8 @@ CHAT_COMMANDS: dict[str, Callable[[Context, str], str]] = {
     "unwatch": _pref_command("watchlist", False, "watch"),
     "follow": _pref_command("followed", True, "follow"),
     "unfollow": _pref_command("followed", False, "follow"),
+    "hide": _pref_command("hidden_topics", True, "hide"),
+    "unhide": _pref_command("hidden_topics", False, "hide"),
     "mute": _pref_command("muted_words", True, "mute"),
     "unmute": _pref_command("muted_words", False, "mute"),
     "mutesender": _pref_command("muted_senders", True, "mutesender"),

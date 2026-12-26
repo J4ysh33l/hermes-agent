@@ -170,10 +170,9 @@ class EndToEnd(BriefCase):
         [line] = self.usage_lines()
         self.assertEqual((line["workflow"], line["step"], line["model"], line["in"], line["out"], line["ok"]),
                          ("brief", "rank", "model-a", 1500, 120, True))
-        self.assertIn("S&P 500 6,000 ▼1.64%", result.text)
-        self.assertIn("₹86,807/10g", result.text)  # 3000 $/oz * 90 ₹/$ / 31.1035 g * 10
-        self.assertIn("Gold India*: ₹1,23,893/10g ▼0.89% (20 Nov)", result.text)
-        self.assertIn("*India rate: IBJA 24K (999), excl. GST.", result.text)
+        self.assertIn("• S&P 500: 6,000 ▼1.64%", result.text)
+        self.assertIn("• India, 24K before GST: ₹1,23,893/10g ▼0.89% (20 Nov)", result.text)
+        self.assertNotIn("86,807", result.text, "one rupee gold price, India's own")
         self.assertIn("Summary of i1", result.text)
         self.assertLess(render.visible_length(result.text), 4096, "fits one Telegram message")
 
@@ -287,12 +286,11 @@ class Layout(BriefCase):
 
     def test_sections_come_in_a_fixed_order_with_dms_apart_from_channels(self):
         text = self.brief_with_everything_picked()
-        heads = ["**📈 Markets**", "**✉️ Gmail**", "**📧 Outlook**", "**💬 Slack**", "**📰 News · Top 2**"]
+        heads = ["**📈 Markets**", "**✉️ Gmail**", "**📧 Outlook**", "**💬 Slack**", "**📰 News**"]
         self.assertEqual([text.index(h) for h in heads], sorted(text.index(h) for h in heads))
-        slack = text[text.index("**💬 Slack**"):text.index("**📰 News")]
-        self.assertLess(slack.index("_Direct messages_"), slack.index("• Ravi: "), "a DM is named once")
-        self.assertLess(slack.index("_Channels_"), slack.index("• #ops — Asha: "))
-        self.assertLess(slack.index("• Ravi: "), slack.index("_Channels_"))
+        slack = text[text.index("**💬 Slack**"):text.index("**📰 News**")]
+        self.assertLess(slack.index("**Direct messages**"), slack.index("• Ravi: "), "a DM is named once")
+        self.assertLess(slack.index("• Ravi: "), slack.index("**#ops**"))
         gmail = text[text.index("**✉️ Gmail**"):text.index("**📧 Outlook**")]
         self.assertIn("Your payslip for Nov", gmail, "money mail sits under its own account")
 
@@ -313,7 +311,7 @@ class ChatCommands(BriefCase):
         http = services()
         http.on("GET", "https://query1.finance.yahoo.com/v8/finance/chart/NVDA", chart(180, 170))
         self.assertIn("Added NVDA", self.chat("watch nvda", http))
-        self.assertIn("Watchlist (", self.run_brief(http).text)
+        self.assertIn("• NVDA: 180.00", self.run_brief(http).text)
 
     def test_watch_rejects_unknown_or_malformed_symbols(self):
         http = services()
@@ -330,6 +328,17 @@ class ChatCommands(BriefCase):
         searches = [q for c in http.calls if c.url.startswith("https://news.google.com") for q in query(c)["q"]]
         self.assertIn("electric vehicles when:1d", searches)
         self.assertNotIn("Metro line 3", self.gemini_prompts(http)[0])
+
+    def test_hide_stops_a_topic_and_tells_the_model(self):
+        first = settings.load(self.state).topics[0].name
+        self.chat(f"hide {first}")
+        self.assertNotIn(first, [t.name for t in settings.load(self.state).all_topics()])
+        self.assertIn(f"{first.lower()} (hidden)", self.chat("topics"))
+        http = services()
+        self.run_brief(http)
+        self.assertIn(f"does not want news about: {first.lower()}.", self.gemini_prompts(http)[0])
+        self.chat(f"unhide {first}")
+        self.assertIn(first, [t.name for t in settings.load(self.state).all_topics()])
 
     def test_more_lists_the_saved_edition_without_a_model_call(self):
         self.run_brief(services())
@@ -370,14 +379,38 @@ class Units(unittest.TestCase):
         text = self.render([dm], {"s": "Kasak Zutshi asked when Dipesh gets his ID."})
         self.assertIn("• Kasak Zutshi asked when Dipesh gets his ID.", text)
 
+    def test_slack_points_sit_under_one_heading_per_channel(self):
+        def said(uid: str, where: str, topic: str = "Channels") -> Item:
+            return Item(uid=uid, source="slack", title="t", ts=1, sender="Asha", where=where, topic=topic)
+        items = [said("1", "#ops"), said("2", "#dev"), said("3", "#ops (thread)"), said("4", "#core", "Core")]
+        text = self.render(items, {n: f"point {n}" for n in "1234"})
+        self.assertIn("**#ops**\n• point 1 (Asha)\n• point 3 (Asha)\n\n**#dev**\n• point 2 (Asha)", text)
+        self.assertIn("**#core · Core**\n• point 4 (Asha)", text)
+
+    def test_quiet_mail_accounts_share_one_line(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo("Asia/Kolkata")
+        quiet = [Item(uid=u, source="gmail", title="t", ts=1, where=w) for u, w in (("1", "a@x"), ("2", "b@x"), ("3", "b@x"))]
+        text = render.brief_text(day=datetime.fromtimestamp(NOW, tz), ranked=[], lines={}, rest=quiet, markets=None,
+                                 results=[], model="m", tz=tz)
+        self.assertIn("**✉️ Gmail**\nNothing that needs you: a@x (1 new), b@x (2 new)", text)
+
+    def test_rupee_gold_is_the_converted_price_only_without_the_india_rate(self):
+        from zoneinfo import ZoneInfo
+
+        from orchestrator.brief.items import Markets
+        block = "\n".join(render.markets_block(Markets(gold_inr_10g=86807.0), ZoneInfo("Asia/Kolkata")))
+        self.assertIn("• In rupees, before duty and GST: ₹86,807/10g", block)
+
     def test_a_long_brief_drops_the_lowest_ranked_work_items_to_stay_one_message(self):
         work = [Item(uid=f"w{n}", source="gmail", title="t", ts=1, sender="A", where="a@x.com") for n in range(60)]
         news = [Item(uid="n", source="news", title="Headline", ts=1, topic="AI", where="Wire", url="https://n/1")]
         text = self.render(work + news, {i.uid: "x" * 150 for i in work + news})
         self.assertLessEqual(render.visible_length(text), render.TELEGRAM_BUDGET)
         self.assertIn("• A: " + "x" * 150, text, "the best work items stay")
-        self.assertIn("1. AI · Wire: " + "x" * 150, text, "headlines go last")
-        self.assertRegex(text, r"\+\d+ more")
+        self.assertIn("• " + "x" * 150 + " (Wire)", text, "headlines go last")
+        self.assertRegex(text, r"Not shown: \d+ Gmail")
 
     def test_default_filters_drop_sign_in_and_security_notices(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -478,7 +511,7 @@ class GmailAccounts(BriefCase):
         self.assertIn("w@x.com", prompt)
         self.assertIn("Board meeting moved", prompt)
         gmail = result.text[result.text.index("**✉️ Gmail**"):result.text.index("**📧 Outlook**")]
-        self.assertEqual(gmail.count("_w@x.com_"), 1, "each account's mail sits under one heading")
+        self.assertEqual(gmail.count("**w@x.com**"), 1, "each account's mail sits under one heading")
 
 
 class SlackBot(BriefCase):
