@@ -389,6 +389,17 @@ class Units(unittest.TestCase):
         self.assertIn("**#ops**\n• point 1 (Asha)\n• point 3 (Asha)\n\n**#dev**\n• point 2 (Asha)", text)
         self.assertIn("**#core · Core**\n• point 4 (Asha)", text)
 
+    def test_a_weekly_topic_looks_back_its_days_and_others_to_the_last_run(self):
+        day = 86400
+        self.assertEqual(news.window(settings.Topic("W", days=7), 99 * day, 100 * day), 93 * day)
+        self.assertEqual(news.window(settings.Topic("W", days=7), 50 * day, 100 * day), 50 * day)
+        self.assertEqual(news.window(settings.Topic("D"), 99 * day, 100 * day), 99 * day)
+
+    def test_publishers_are_shown_by_name(self):
+        self.assertEqual(news._site("https://rss.nytimes.com/x.xml"), "New York Times")
+        self.assertEqual(news._site("https://feeds.bbci.co.uk/news/rss.xml"), "BBC")
+        self.assertEqual(news._site("https://www.example.com/feed"), "example.com")
+
     def test_a_topic_takes_one_item_from_each_feed_in_turn(self):
         def item(uid: str) -> Item:
             return Item(uid=uid, source="news", title=uid, ts=1)

@@ -22,6 +22,12 @@ HN_SCAN = 60
 HN_MIN_SCORE = 80
 TAG = re.compile(r"<[^>]+>")
 ATOM = "{http://www.w3.org/2005/Atom}"
+NAMES = {"theverge.com": "The Verge", "arstechnica.com": "Ars Technica", "technologyreview.com": "MIT Technology Review",
+         "techcrunch.com": "TechCrunch", "wired.com": "Wired", "nytimes.com": "New York Times", "bbci.co.uk": "BBC",
+         "inc42.com": "Inc42", "entrackr.com": "Entrackr", "economictimes.indiatimes.com": "Economic Times",
+         "yourstory.com": "YourStory", "ft.com": "FT", "bloomberg.com": "Bloomberg", "livemint.com": "Mint",
+         "business-standard.com": "Business Standard", "thehindu.com": "The Hindu", "economist.com": "The Economist",
+         "hindustantimes.com": "Hindustan Times", "indianexpress.com": "Indian Express"}
 
 
 def _clean(text: str, limit: int = 240) -> str:
@@ -80,7 +86,9 @@ def _atom_item(node: ET.Element, where: str) -> Item:
 
 
 def _site(url: str) -> str:
-    return urllib.parse.urlsplit(url).netloc.removeprefix("www.").removeprefix("feeds.")
+    host = urllib.parse.urlsplit(url).netloc
+    return next((name for site, name in NAMES.items() if host == site or host.endswith("." + site)),
+                host.removeprefix("www.").removeprefix("feeds."))
 
 
 def google_news_url(query: str) -> str:
@@ -103,6 +111,11 @@ def _hacker_news(http: Http, topic: Topic, since: float) -> list[Item]:
         found.append(Item(uid=f"hn:{story_id}", source="news", title=title, url=url, where="Hacker News",
                           ts=float(story.get("time", 0)), snippet=f"{story.get('score', 0)} points"))
     return found
+
+
+def window(topic: Topic, since: float, now: float) -> float:
+    """Where a topic's reading starts: the last run, or ``days`` back for a weekly."""
+    return min(since, now - topic.days * 86400) if topic.days else since
 
 
 def fetch_topic(http: Http, topic: Topic, since: float) -> tuple[list[Item], list[str]]:

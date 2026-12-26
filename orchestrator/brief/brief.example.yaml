@@ -17,14 +17,13 @@ sources:
   markets: true
 
 # ---------------------------------------------------------------- news topics
-# Every feed URL below answered with items on 2026-11-22; the markets and politics outlets after The
-# Hindu, and The Economist's sections, on 2026-11-29. The Economist publishes mostly on Thursdays, so its
-# stories show up mainly in the Thursday and Friday briefs (its articles are paywalled); the other
-# outlets publish daily. Each topic mixes several outlets, so no one source fills the brief.
-# Each topic is read from Google News RSS searches (last 24 h, India edition) and/or publisher
-# RSS feeds. hacker_news: true also pulls Hacker News top stories that match the keywords.
+# Publishers' own feeds; every URL answered with items on 2026-12-26. A topic takes one story from each
+# feed in turn, so no one source fills the brief. FT, Bloomberg, NYT and The Economist articles are
+# paywalled: the brief reads their headline and summary.
+# queries: ["..."] adds a Google News search to a topic (last 24 h, India): wide, but any site can turn up.
+# hacker_news: true also pulls Hacker News top stories that match the keywords.
+# days: look back this many days instead of to the last brief, for a weekly; nothing is shown twice.
 # weight: 1 = normal, 2 = favour it when ranking, 0.5 = only if it is big.
-# Publishers' own feeds only. `queries: ["..."]` adds a Google News search to a topic: wide, but any site can turn up.
 topics:
   - name: AI and tech
     weight: 1.5
@@ -33,6 +32,9 @@ topics:
       - https://feeds.arstechnica.com/arstechnica/index
       - https://www.technologyreview.com/feed/
       - https://techcrunch.com/category/artificial-intelligence/feed/
+      - https://www.wired.com/feed/rss
+      - https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml
+      - https://feeds.bbci.co.uk/news/technology/rss.xml
     hacker_news: true
     keywords: [ai, llm, gpt, claude, gemini, openai, anthropic, nvidia, model, chip, robot]
     per_run: 12
@@ -43,15 +45,33 @@ topics:
       - https://inc42.com/feed/
       - https://entrackr.com/rss
       - https://economictimes.indiatimes.com/tech/rssfeeds/13357270.cms
+      - https://yourstory.com/feed
     per_run: 12
 
   - name: Markets and economy
     weight: 1
     feeds:
+      - https://www.ft.com/rss/home
+      - https://feeds.bloomberg.com/markets/news.rss
       - https://www.livemint.com/rss/companies
+      - https://www.business-standard.com/rss/economy-102.rss
+      - https://www.thehindu.com/business/feeder/default.rss
       - https://feeds.bbci.co.uk/news/business/rss.xml
+      - https://rss.nytimes.com/services/xml/rss/nyt/Business.xml
+    per_run: 14
+
+  - name: The Economist
+    weight: 1.5
+    days: 7        # a weekly: whatever is new since you last saw it, not only since yesterday
+    feeds:
       - https://www.economist.com/finance-and-economics/rss.xml
-    per_run: 9
+      - https://www.economist.com/business/rss.xml
+      - https://www.economist.com/science-and-technology/rss.xml
+      - https://www.economist.com/briefing/rss.xml
+      - https://www.economist.com/leaders/rss.xml
+      - https://www.economist.com/international/rss.xml
+      - https://www.economist.com/asia/rss.xml
+    per_run: 14
 
   - name: Mumbai and Maharashtra
     weight: 1

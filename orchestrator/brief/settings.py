@@ -23,6 +23,7 @@ class Topic:
     hacker_news: bool = False
     weight: float = 1.0
     per_run: int = 6
+    days: float = 0  # look back this far instead of to the last run (a weekly); seen items never repeat
 
 
 @dataclass(frozen=True)
@@ -129,6 +130,7 @@ def _topic(raw: dict[str, Any]) -> Topic:
         hacker_news=bool(raw.get("hacker_news", False)),
         weight=float(raw.get("weight", 1.0)),
         per_run=int(raw.get("per_run", 6)),
+        days=float(raw.get("days", 0)),
     )
 
 

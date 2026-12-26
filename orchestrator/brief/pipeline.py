@@ -3,6 +3,7 @@ source failure: the brief goes out with what worked and names what did not."""
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -55,7 +56,7 @@ def _news(http: Http, settings: Settings, secrets: Secrets, since: float) -> lis
     errors: list[str] = []
     topics = settings.all_topics()
     for topic in topics:
-        found, problems = news.fetch_topic(http, topic, since)
+        found, problems = news.fetch_topic(http, topic, news.window(topic, since, time.time()))
         items += found
         errors += problems
     feeds = sum(len(t.queries) + len(t.feeds) for t in topics)
