@@ -31,7 +31,7 @@ Tested locally on Python 3.13 (pause, bot-scoped pause, resume, resume --all, au
 ## Added in the second pass
 | Script | Job | Task # |
 |---|---|---|
-| `economist_weekly.py` | What The Economist published since the last run, by section, from its public RSS feeds, to Telegram by a Hermes cron. Runs alone; setup at the top of the file. |
+| `github_weekly.py` | Weekly GitHub updates (commits, releases, pull requests, issues) of the people, organisations and repos in `$HERMES_HOME/github/accounts.txt`, to Telegram by a Hermes cron. Read-only, runs alone; setup at the top of the file. |
 | `queuectl.py` | File-based ticket queue (pending/approved/claimed/done/rejected/failed). A ticket is a small JSON header plus a path. `claim --lane claude` exits 3 when empty, so a scheduled Claude run can stop in one cheap turn. | 6, 12, 15 |
 | `telegram_control.py` | Zero-LLM Telegram control bot on a second bot token. Chat-id allowlist, exact command list, no shell. Commands: /status /pause /resume /summary /line /queue /approve /reject | 4, 6, 39 |
 | `weekly_digest.py` | One compact page for the weekly Claude review, replacing the 20-transcript review | 13 |
