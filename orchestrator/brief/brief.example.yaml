@@ -27,21 +27,6 @@ sources:
 # reader: your work and interests in a sentence; the model picks news by it, e.g.
 # reader: runs a chain of schools in Pune; follows education policy, edtech and real estate
 topics:
-  - name: Health and hospitals
-    weight: 2
-    feeds:
-      - https://health.economictimes.indiatimes.com/rss/topstories
-      - https://ehealth.eletsonline.com/feed/
-      - https://www.thehindu.com/sci-tech/health/feeder/default.rss
-      - https://medcitynews.com/feed/
-      - https://www.statnews.com/feed/
-    weekly_feeds:
-      - https://health.economictimes.indiatimes.com/rss/health-it
-      - https://health.economictimes.indiatimes.com/rss/hospitals
-      - https://health.economictimes.indiatimes.com/rss/policy
-      - https://www.expresshealthcare.in/feed/
-    per_run: 16
-
   - name: AI and tech
     weight: 1.5
     feeds:
