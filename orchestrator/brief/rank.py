@@ -20,9 +20,9 @@ from .settings import ModelChoice, Settings
 MAX_OUTPUT_TOKENS = 2000  # up to top_items + work_items lines of JSON
 
 INSTRUCTIONS = """You write a busy founder's 8am brief (Mumbai, India). It has two lists.
-"news": up to {n} of the most important news items, by these interests and weights: {topics}.
+{reader}"news": up to {n} of the most important news items, by these interests and weights: {topics}.
 A news item earns its place by consequence: a decision, a launch, money raised, a number or a change that
-affects business, technology or life in the city. Leave out stock tips and price targets, opinion, lists,
+affects business, technology or the reader's field. Leave out stock tips and price targets, opinion, lists,
 promotions, ceremonies, statements by politicians and single crimes. Fewer good items beat a full list. Cover
 every topic that has a worthy item, with more from the heavier ones.
 "work": up to {w} Slack, Gmail and Outlook items worth reading, most important first. Items that need
@@ -58,7 +58,9 @@ def build_prompt(items: list[Item], settings: Settings) -> tuple[str, dict[str, 
     hidden = ", ".join(settings.prefs.hidden_topics)
     avoid = (f"The reader does not want news about: {hidden}. Leave such stories out whatever topic they are listed\n"
              "under, and give fewer news items rather than fill the list with them.\n") if hidden else ""
-    text = INSTRUCTIONS.format(avoid=avoid, topics=topics, groups=groups, n=settings.top_items, w=settings.work_items,
+    reader = (f"The reader: {settings.reader}. Pick the news that matters to this work and these interests; a big "
+              "general story only if it touches them.\n") if settings.reader else ""
+    text = INSTRUCTIONS.format(avoid=avoid, reader=reader, topics=topics, groups=groups, n=settings.top_items, w=settings.work_items,
                               items="\n".join(rows))
     return text, by_id
 

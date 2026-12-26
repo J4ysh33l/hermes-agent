@@ -389,15 +389,25 @@ class Units(unittest.TestCase):
         self.assertIn("**#ops**\n• point 1 (Asha)\n• point 3 (Asha)\n\n**#dev**\n• point 2 (Asha)", text)
         self.assertIn("**#core · Core**\n• point 4 (Asha)", text)
 
-    def test_a_weekly_topic_looks_back_its_days_and_others_to_the_last_run(self):
-        day = 86400
-        self.assertEqual(news.window(settings.Topic("W", days=7), 99 * day, 100 * day), 93 * day)
-        self.assertEqual(news.window(settings.Topic("W", days=7), 50 * day, 100 * day), 50 * day)
-        self.assertEqual(news.window(settings.Topic("D"), 99 * day, 100 * day), 99 * day)
+    def test_a_weekly_feed_is_read_seven_days_back_and_others_to_the_last_run(self):
+        day, stamp = 86400, "<rss><channel><item><title>{}</title><link>{}</link><pubDate>{}</pubDate></item></channel></rss>"
+        from email.utils import formatdate
+        http = FakeHttp()
+        for name in ("daily", "weekly"):
+            http.on("GET", f"https://{name}/rss", stamp.format(name, f"https://{name}/1", formatdate(NOW - 3 * day)))
+        topic = settings.Topic("T", feeds=("https://daily/rss",), weekly_feeds=("https://weekly/rss",))
+        found, errors = news.fetch_topic(http, topic, NOW - day, NOW)
+        self.assertEqual(([i.title for i in found], errors), (["weekly"], []))
+
+    def test_the_model_is_told_who_the_news_is_for(self):
+        item = Item(uid="a", source="news", title="A", ts=1)
+        self.assertIn("The reader: runs schools. Pick", rank.build_prompt([item], settings.Settings(reader="runs schools"))[0])
+        self.assertNotIn("The reader:", rank.build_prompt([item], settings.Settings())[0])
 
     def test_publishers_are_shown_by_name(self):
         self.assertEqual(news._site("https://rss.nytimes.com/x.xml"), "New York Times")
         self.assertEqual(news._site("https://feeds.bbci.co.uk/news/rss.xml"), "BBC")
+        self.assertEqual(news._site("https://health.economictimes.indiatimes.com/rss/x"), "ET Health")
         self.assertEqual(news._site("https://www.example.com/feed"), "example.com")
 
     def test_a_topic_takes_one_item_from_each_feed_in_turn(self):

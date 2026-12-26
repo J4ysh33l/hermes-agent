@@ -23,7 +23,7 @@ class Topic:
     hacker_news: bool = False
     weight: float = 1.0
     per_run: int = 6
-    days: float = 0  # look back this far instead of to the last run (a weekly); seen items never repeat
+    weekly_feeds: tuple[str, ...] = ()  # slow publishers: read WEEKLY_DAYS back, not to the last run; seen items never repeat
 
 
 @dataclass(frozen=True)
@@ -69,6 +69,7 @@ class Prefs:
 class Settings:
     timezone: str = "Asia/Kolkata"
     lookback_hours: float = 26
+    reader: str = ""  # who the news is for: work and interests, in a sentence; goes to the model
     top_items: int = 8  # news headlines
     work_items: int = 15  # Slack and mail items summarised, across all their sections
     sources: frozenset[str] = frozenset(SOURCE_NAMES)
@@ -130,7 +131,7 @@ def _topic(raw: dict[str, Any]) -> Topic:
         hacker_news=bool(raw.get("hacker_news", False)),
         weight=float(raw.get("weight", 1.0)),
         per_run=int(raw.get("per_run", 6)),
-        days=float(raw.get("days", 0)),
+        weekly_feeds=_tuple(raw.get("weekly_feeds")),
     )
 
 
@@ -143,6 +144,7 @@ def parse(raw: dict[str, Any], prefs: Prefs) -> Settings:
     return Settings(
         timezone=str(raw.get("timezone", "Asia/Kolkata")),
         lookback_hours=float(raw.get("lookback_hours", 26)),
+        reader=" ".join(str(raw.get("reader") or "").split()),
         top_items=int(raw.get("top_items", 8)),
         work_items=int(raw.get("work_items", 15)),
         sources=frozenset(n for n in SOURCE_NAMES if enabled.get(n, True)),

@@ -22,9 +22,26 @@ sources:
 # paywalled: the brief reads their headline and summary.
 # queries: ["..."] adds a Google News search to a topic (last 24 h, India): wide, but any site can turn up.
 # hacker_news: true also pulls Hacker News top stories that match the keywords.
-# days: look back this many days instead of to the last brief, for a weekly; nothing is shown twice.
+# weekly_feeds: read 7 days back instead of to the last brief, for slow publishers; nothing is shown twice.
 # weight: 1 = normal, 2 = favour it when ranking, 0.5 = only if it is big.
+# reader: your work and interests in a sentence; the model picks news by it, e.g.
+# reader: runs a chain of schools in Pune; follows education policy, edtech and real estate
 topics:
+  - name: Health and hospitals
+    weight: 2
+    feeds:
+      - https://health.economictimes.indiatimes.com/rss/topstories
+      - https://ehealth.eletsonline.com/feed/
+      - https://www.thehindu.com/sci-tech/health/feeder/default.rss
+      - https://medcitynews.com/feed/
+      - https://www.statnews.com/feed/
+    weekly_feeds:
+      - https://health.economictimes.indiatimes.com/rss/health-it
+      - https://health.economictimes.indiatimes.com/rss/hospitals
+      - https://health.economictimes.indiatimes.com/rss/policy
+      - https://www.expresshealthcare.in/feed/
+    per_run: 16
+
   - name: AI and tech
     weight: 1.5
     feeds:
@@ -35,9 +52,13 @@ topics:
       - https://www.wired.com/feed/rss
       - https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml
       - https://feeds.bbci.co.uk/news/technology/rss.xml
+      - https://indianexpress.com/section/technology/feed/
+      - https://www.thehindu.com/sci-tech/technology/feeder/default.rss
+    weekly_feeds:
+      - https://www.economist.com/science-and-technology/rss.xml
     hacker_news: true
     keywords: [ai, llm, gpt, claude, gemini, openai, anthropic, nvidia, model, chip, robot]
-    per_run: 12
+    per_run: 14
 
   - name: Startups and funding
     weight: 1.5
@@ -46,9 +67,9 @@ topics:
       - https://entrackr.com/rss
       - https://economictimes.indiatimes.com/tech/rssfeeds/13357270.cms
       - https://yourstory.com/feed
-    per_run: 12
+    per_run: 10
 
-  - name: Markets and economy
+  - name: Business and markets
     weight: 1
     feeds:
       - https://www.ft.com/rss/home
@@ -56,30 +77,15 @@ topics:
       - https://www.livemint.com/rss/companies
       - https://www.business-standard.com/rss/economy-102.rss
       - https://www.thehindu.com/business/feeder/default.rss
+      - https://indianexpress.com/section/business/feed/
+      - https://www.hindustantimes.com/feeds/rss/business/rssfeed.xml
       - https://feeds.bbci.co.uk/news/business/rss.xml
       - https://rss.nytimes.com/services/xml/rss/nyt/Business.xml
-    per_run: 14
-
-  - name: The Economist
-    weight: 1.5
-    days: 7        # a weekly: whatever is new since you last saw it, not only since yesterday
-    feeds:
+    weekly_feeds:
       - https://www.economist.com/finance-and-economics/rss.xml
       - https://www.economist.com/business/rss.xml
-      - https://www.economist.com/science-and-technology/rss.xml
       - https://www.economist.com/briefing/rss.xml
-      - https://www.economist.com/leaders/rss.xml
-      - https://www.economist.com/international/rss.xml
-      - https://www.economist.com/asia/rss.xml
-    per_run: 14
-
-  - name: Mumbai and Maharashtra
-    weight: 1
-    feeds:
-      - https://www.hindustantimes.com/feeds/rss/cities/mumbai-news/rssfeed.xml
-      - https://indianexpress.com/section/cities/mumbai/feed/
-      - https://www.thehindu.com/news/cities/mumbai/feeder/default.rss
-    per_run: 9
+    per_run: 16
 
 # ---------------------------------------------------------------- markets (no model call)
 # Yahoo Finance symbols. Add single stocks from Telegram: /brief watch NVDA (kept in prefs.json).

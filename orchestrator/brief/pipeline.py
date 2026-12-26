@@ -56,10 +56,10 @@ def _news(http: Http, settings: Settings, secrets: Secrets, since: float) -> lis
     errors: list[str] = []
     topics = settings.all_topics()
     for topic in topics:
-        found, problems = news.fetch_topic(http, topic, news.window(topic, since, time.time()))
+        found, problems = news.fetch_topic(http, topic, since, time.time())
         items += found
         errors += problems
-    feeds = sum(len(t.queries) + len(t.feeds) for t in topics)
+    feeds = sum(len(t.queries) + len(t.feeds) + len(t.weekly_feeds) for t in topics)
     if errors and len(errors) >= feeds:
         raise SourceError("every news feed failed: " + errors[0])
     return items

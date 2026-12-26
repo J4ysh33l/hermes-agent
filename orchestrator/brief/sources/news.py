@@ -20,6 +20,7 @@ HN_TOP = "https://hacker-news.firebaseio.com/v0/topstories.json"
 HN_ITEM = "https://hacker-news.firebaseio.com/v0/item/{id}.json"
 HN_SCAN = 60
 HN_MIN_SCORE = 80
+WEEKLY_DAYS = 7
 TAG = re.compile(r"<[^>]+>")
 ATOM = "{http://www.w3.org/2005/Atom}"
 NAMES = {"theverge.com": "The Verge", "arstechnica.com": "Ars Technica", "technologyreview.com": "MIT Technology Review",
@@ -27,6 +28,8 @@ NAMES = {"theverge.com": "The Verge", "arstechnica.com": "Ars Technica", "techno
          "inc42.com": "Inc42", "entrackr.com": "Entrackr", "economictimes.indiatimes.com": "Economic Times",
          "yourstory.com": "YourStory", "ft.com": "FT", "bloomberg.com": "Bloomberg", "livemint.com": "Mint",
          "business-standard.com": "Business Standard", "thehindu.com": "The Hindu", "economist.com": "The Economist",
+         "health.economictimes.indiatimes.com": "ET Health", "expresshealthcare.in": "Express Healthcare",
+         "eletsonline.com": "eHealth", "medcitynews.com": "MedCity News", "statnews.com": "STAT",
          "hindustantimes.com": "Hindustan Times", "indianexpress.com": "Indian Express"}
 
 
@@ -87,8 +90,8 @@ def _atom_item(node: ET.Element, where: str) -> Item:
 
 def _site(url: str) -> str:
     host = urllib.parse.urlsplit(url).netloc
-    return next((name for site, name in NAMES.items() if host == site or host.endswith("." + site)),
-                host.removeprefix("www.").removeprefix("feeds."))
+    known = [site for site in NAMES if host == site or host.endswith("." + site)]
+    return NAMES[max(known, key=len)] if known else host.removeprefix("www.").removeprefix("feeds.")
 
 
 def google_news_url(query: str) -> str:
@@ -113,19 +116,16 @@ def _hacker_news(http: Http, topic: Topic, since: float) -> list[Item]:
     return found
 
 
-def window(topic: Topic, since: float, now: float) -> float:
-    """Where a topic's reading starts: the last run, or ``days`` back for a weekly."""
-    return min(since, now - topic.days * 86400) if topic.days else since
-
-
-def fetch_topic(http: Http, topic: Topic, since: float) -> tuple[list[Item], list[str]]:
-    """All items for one topic newer than ``since``, one from each feed in turn (newest first), plus per-feed errors."""
+def fetch_topic(http: Http, topic: Topic, since: float, now: float) -> tuple[list[Item], list[str]]:
+    """All items for one topic newer than ``since`` (weekly feeds: the last WEEKLY_DAYS), one from each feed in turn (newest first), plus per-feed errors."""
     feeds: list[list[Item]] = []  # one list a feed, publishers before searches
     errors: list[str] = []
-    urls = [(f, _site(f)) for f in topic.feeds] + [(google_news_url(q), "") for q in topic.queries]
-    for url, pub in urls:
+    week = min(since, now - WEEKLY_DAYS * 86400)
+    urls = [(f, _site(f), since) for f in topic.feeds] + [(f, _site(f), week) for f in topic.weekly_feeds]
+    urls += [(google_news_url(q), "", since) for q in topic.queries]
+    for url, pub, start in urls:
         try:
-            feeds.append(parse_feed(http.request("GET", url).text(), pub))
+            feeds.append([i for i in parse_feed(http.request("GET", url).text(), pub) if i.ts == 0 or i.ts >= start])
         except (HttpError, SourceError) as exc:
             errors.append(f"{topic.name}: {urllib.parse.urlsplit(url).netloc} ({exc})")
     if topic.hacker_news:
@@ -133,7 +133,7 @@ def fetch_topic(http: Http, topic: Topic, since: float) -> tuple[list[Item], lis
             feeds.insert(len(topic.feeds), _hacker_news(http, topic, since))
         except (HttpError, ValueError) as exc:
             errors.append(f"{topic.name}: Hacker News ({exc})")
-    fresh = [sorted((i.with_topic(topic.name) for i in feed if i.ts == 0 or i.ts >= since),
+    fresh = [sorted((i.with_topic(topic.name) for i in feed),
                     key=lambda i: i.ts, reverse=True) for feed in feeds]
     return _dedupe_titles(_in_turn(fresh)), errors
 

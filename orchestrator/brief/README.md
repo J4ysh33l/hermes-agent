@@ -48,7 +48,8 @@ sign-in/security notices (`mail.noise_subject_patterns`) are dropped entirely.
 | `/brief mutesender noreply@x.com` / `unmutesender` | drop a sender |
 
 Telegram changes go to `$HERMES_HOME/brief/prefs.json`; edit `brief.yaml` for everything else
-(topic keywords, feeds, weights, markets, mail exclusions, model chain).
+(topic keywords, feeds, weights, markets, mail exclusions, model chain). `reader:` there says in a sentence what
+you do and follow; the model picks the news by it. `weekly_feeds:` are slow publishers, read 7 days back.
 
 ## Install on the host
 
