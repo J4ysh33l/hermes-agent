@@ -35,6 +35,7 @@ not upstream Hermes code and never touches Hermes' core.
 | `scripts/hermes_config_snippet.yaml` | Tested Hermes config additions: no-LLM quick commands, context budget, aux-model pinning. |
 | `checks/secretscan.py` | Standard-library secret scanner (tokens, keys, credential file names). `secretscan: allow` on a line skips it. |
 | `llm.py`, `usage.py`, `prices.yaml` | The one logged model client; the usage log and `/usage` report; prices and free limits. |
+| `voicenote.py` | Telegram voice notes → text with Gemini (Hindi in Latin script), used by Hermes as `stt.provider: gemini`. One call a note, nothing kept in memory. Setup commands are at the top of the file. |
 | `commands.py`, `plugin/` | The table of our Telegram commands and the one Hermes plugin that registers them plus `/menu`. |
 | `brief/` | The morning brief (first workflow). Setup, flow and Telegram commands: `brief/README.md`. |
 | `hr/` | Payslips from the monthly salary sheet, emailed from Outlook after `/hr payslip yes` (no model sees pay); interviews; the HR inbox; `/hr reply` (Gemini drafts with names and numbers hidden, or templates) and `/hr list`. `hr/README.md`. |
