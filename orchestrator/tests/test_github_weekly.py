@@ -35,6 +35,7 @@ class Poller(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.calls = []
+        self.raw = {}
         self.answers = {
             "/repos/me/site": repo("me/site", 1, private=True, permissions={"push": True}),
             "/repos/org/app": repo("org/app", 90, permissions={"push": False}),
@@ -49,7 +50,7 @@ class Poller(unittest.TestCase):
 
     def get(self, url_path, token, /, raw=False, **params):
         self.calls.append((url_path, token, params))
-        answer = b"%PDF" if raw else self.answers.get(url_path, [])
+        answer = self.raw.get(url_path, b"%PDF-1.7") if raw else self.answers.get(url_path, [])
         if isinstance(answer, Exception):
             raise answer
         return answer
@@ -100,10 +101,26 @@ class Poller(unittest.TestCase):
         mine, other = text.split("**[org/app]")
         self.assertIn("📁 reports (2)\n• removed: `old.pdf`\n• added: `Q3 plan.pdf`\nMEDIA:", mine)
         self.assertEqual(mine.count("MEDIA:"), 1)
-        self.assertEqual((script.FILES / "me_site_reports_Q3-plan.pdf").read_bytes(), b"%PDF")
+        self.assertEqual((script.FILES / "me_site_reports_Q3-plan.pdf").read_bytes(), b"%PDF-1.7")
         self.assertNotIn("x.py", text)
         self.assertNotIn("MEDIA:", other)
         self.assertIn("only from repos you can write to", other)
+
+    def test_only_real_pdfs_are_sent(self):
+        self.repos.write_text("me/site reports send\n")
+        self.answers["/repos/me/site/commits"] = [{"sha": "a"}]
+        self.answers["/repos/me/site/commits/a"] = {"files": [{"filename": f"reports/{n}", "status": "added"}
+                                                             for n in ("A.PDF", "run.exe", "fake.pdf", "huge.pdf")]}
+        for name, size in (("A.PDF", 4), ("fake.pdf", 4), ("huge.pdf", script.MAX_BYTES + 1)):
+            self.answers[f"/repos/me/site/contents/reports/{name}"] = {"size": size}
+        self.raw["/repos/me/site/contents/reports/fake.pdf"] = b"MZ program"
+        text = self.run_script()[1]
+        self.assertEqual([p.name for p in script.FILES.iterdir()], ["me_site_reports_A.PDF"])
+        self.assertEqual(text.count("MEDIA:"), 1)
+        self.assertIn("• added: `run.exe`", text)
+        self.assertFalse([p for p, _, _ in self.calls if p.endswith("run.exe")], "never downloaded")
+        self.assertIn("Not sent, named .pdf but is not a PDF: `fake.pdf`", text)
+        self.assertIn("Not sent, too big for Telegram: `huge.pdf`", text)
 
     def test_check_names_what_is_wrong_and_a_whole_account_is_refused(self):
         self.repos.write_text("me/site\nmedoc\norg/app GITHUB_TOKEN_OTHER\n")

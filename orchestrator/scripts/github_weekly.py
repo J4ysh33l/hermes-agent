@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Weekly GitHub updates of the repos you name, and of no others; can send new files from your own repos.
+"""Weekly GitHub updates of the repos you name, and of no others; can send new PDFs from your own repos.
 
 Read-only on GitHub, no model call, standard library only and no other file of this repo, so it runs
 alone as a Hermes cron script.
@@ -7,9 +7,10 @@ alone as a Hermes cron script.
 Which repos: ``$HERMES_HOME/github/repos.txt``, one a line:
   octocat/hello-world                  commits, releases, pull requests and issues
   octocat/hello-world reports/         only files added or changed in that folder ("a folder/" with spaces)
-  octocat/hello-world reports/ send    the same, and the files themselves, as Telegram attachments
+  octocat/hello-world reports/ send    the same, and the PDFs themselves, as Telegram attachments
   octo-org/app GITHUB_TOKEN_ORG        read with another token from .env (any line can end with one)
 ``send`` works in repos you can write to (yours, your organisation's); for others the files are only named.
+Only PDFs are sent, checked by name and content; other files are named.
 Token: ``GITHUB_POLL_TOKEN`` in ``$HERMES_HOME/.env``; without one only public repos are read (60 requests
 an hour). Fine-grained, read-only: Contents, Issues, Pull requests, Metadata.
 
@@ -180,14 +181,18 @@ def can_send(repo: dict) -> bool:
     return bool((repo.get("permissions") or {}).get("push"))
 
 
-def download(repo: dict, name: str, token: str) -> Path | None:
-    """The file, saved where Hermes can attach it; None when it is too big for Telegram."""
+def download(repo: dict, name: str, token: str) -> Path | str:
+    """The PDF, saved where Hermes can attach it, or why it is not sent. Checked by content, not only by name,
+    before anything is saved. This is not a virus scan."""
     path = f"/repos/{repo['full_name']}/contents/{urllib.parse.quote(name)}"
     if get(path, token).get("size", 0) > MAX_BYTES:
-        return None
+        return "too big for Telegram"
+    content = get(path, token, raw=True)
+    if not content.startswith(b"%PDF-"):
+        return "named .pdf but is not a PDF"
     target = FILES / re.sub(r"[^\w.-]+", "-", f"{repo['full_name']}/{name}".replace("/", "_"))
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(get(path, token, raw=True))
+    target.write_bytes(content)
     return target
 
 
@@ -206,13 +211,13 @@ def folder_updates(repo: dict, line: Line, token: str, since: str) -> list[str]:
     if not line.send:
         return out
     if not can_send(repo):
-        return [*out, "Files are sent only from repos you can write to."]
-    present = [name for status, name in files if status != "removed"]
+        return [*out, "PDFs are sent only from repos you can write to."]
+    present = [name for status, name in files if status != "removed" and name.lower().endswith(".pdf")]
     for name in present[:MAX_FILES]:
         saved = download(repo, name, token)
-        out.append(f"MEDIA:{saved}" if saved else f"Too big for Telegram: `{shown(name)}`")
+        out.append(f"MEDIA:{saved}" if isinstance(saved, Path) else f"⚠️ Not sent, {saved}: `{shown(name)}`")
     if len(present) > MAX_FILES:
-        out.append(f"Sent the newest {MAX_FILES} of {len(present)} files.")
+        out.append(f"Sent the newest {MAX_FILES} of {len(present)} PDFs.")
     return out
 
 
@@ -247,7 +252,7 @@ def main(argv: list[str]) -> int:
     good = [(line, *result) for line, result in results if not isinstance(result, GitHubError)]
     if check:
         for line, repo, _ in good:
-            files = "" if not line.send else ", sends files" if can_send(repo) else ", only names files (you cannot write to it)"
+            files = "" if not line.send else ", sends PDFs" if can_send(repo) else ", only names files (you cannot write to it)"
             print(f"OK {line.key}{' (private)' if repo.get('private') else ''}{files}")
         for problem in problems:
             print(f"PROBLEM {problem}")
