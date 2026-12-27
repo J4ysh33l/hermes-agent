@@ -1,21 +1,23 @@
 #!/usr/bin/env python3
-"""Weekly GitHub updates for any accounts you list: commits, releases, pull requests and issues, by repo.
+"""Weekly GitHub updates of the repos you name, and of no others; can send new files from your own repos.
 
-Read-only, no model call, standard library only and no other file of this repo, so it runs alone as a
-Hermes cron script. It reports what changed; it does not download files.
+Read-only on GitHub, no model call, standard library only and no other file of this repo, so it runs
+alone as a Hermes cron script.
 
-Which accounts: ``$HERMES_HOME/github/accounts.txt``, one a line:
-  octocat                      every repo of a person or an organisation
-  octo-org GITHUB_TOKEN_ORG    the same, read with another token from .env
-  octocat/hello-world          one repo
+Which repos: ``$HERMES_HOME/github/repos.txt``, one a line:
+  octocat/hello-world                  commits, releases, pull requests and issues
+  octocat/hello-world reports/         only files added or changed in that folder ("a folder/" with spaces)
+  octocat/hello-world reports/ send    the same, and the files themselves, as Telegram attachments
+  octo-org/app GITHUB_TOKEN_ORG        read with another token from .env (any line can end with one)
+``send`` works in repos you can write to (yours, your organisation's); for others the files are only named.
 Token: ``GITHUB_POLL_TOKEN`` in ``$HERMES_HOME/.env``; without one only public repos are read (60 requests
 an hour). Fine-grained, read-only: Contents, Issues, Pull requests, Metadata.
 
   hermes cron create "50 9 * * 6" --timezone Asia/Kolkata --no-agent --script github_weekly.py \\
       --deliver telegram --name github-weekly
 
-Each repo is read from its last good run (first time: 7 days). ``--check`` lists the repos it can see;
-``--all`` shows the last 7 days again and remembers nothing.
+Each line is read from its last good run (first time: 7 days). ``--check`` tests every line; ``--all``
+shows the last 7 days again and remembers nothing.
 """
 
 from __future__ import annotations
@@ -23,27 +25,45 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 API = "https://api.github.com"
 HOME = Path(os.environ.get("HERMES_HOME") or Path.home() / ".hermes")
-ACCOUNTS = HOME / "github" / "accounts.txt"
+REPOS = HOME / "github" / "repos.txt"
 STATE = HOME / "github" / "last_read.json"
+FILES = HOME / "cache" / "documents" / "github"  # a folder Hermes may attach files from
 DEFAULT_TOKEN = "GITHUB_POLL_TOKEN"
 DAYS = 7
 SHOWN = 4  # lines of each kind per repo
 MAX_PAGES = 10
+MAX_COMMITS = 40  # commits opened to see which files changed in a folder
+MAX_FILES = 5
+MAX_BYTES = 45_000_000  # Telegram takes 50 MB from a bot
 STAMP = "%Y-%m-%dT%H:%M:%SZ"  # GitHub's own format, so stamps compare as text
 
 
 class GitHubError(Exception):
     pass
+
+
+@dataclass(frozen=True)
+class Line:
+    repo: str
+    folder: str = ""
+    send: bool = False
+    token: str = DEFAULT_TOKEN
+
+    @property
+    def key(self) -> str:
+        return f"{self.repo} {self.folder}".strip()
 
 
 def tokens() -> dict[str, str]:
@@ -53,27 +73,40 @@ def tokens() -> dict[str, str]:
     return {name.strip(): value.strip().strip("\"'") for name, value in pairs}
 
 
-def accounts(text: str) -> list[tuple[str, str]]:
-    """(owner or owner/repo, token name) for each line; # starts a comment. A github.com link works too."""
-    out = []
+def parse(text: str) -> tuple[list[Line], list[str]]:
+    """The lines of repos.txt and what is wrong with them. A github.com link works as a repo name."""
+    lines, problems = [], []
     for raw in text.splitlines():
-        words = raw.split("#")[0].split()
-        if words:
-            name = re.sub(r"^(https?://)?github\.com/", "", words[0]).strip("/").removesuffix(".git")
-            out.append((name, words[1] if len(words) > 1 else DEFAULT_TOKEN))
-    return out
+        try:
+            words = shlex.split(raw, comments=True)
+        except ValueError:
+            problems.append(f"{raw.strip()}: a quote is not closed")
+            continue
+        if not words:
+            continue
+        repo = re.sub(r"^(https?://)?github\.com/", "", words[0]).strip("/").removesuffix(".git")
+        if not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
+            problems.append(f"{words[0]}: name one repo, as owner/repo")
+            continue
+        rest = words[1:]
+        token = next((w for w in rest if re.fullmatch(r"[A-Z0-9_]*TOKEN[A-Z0-9_]*", w)), DEFAULT_TOKEN)
+        folder = next((w for w in rest if w not in (token, "send")), "").strip("/")
+        if "send" in rest and not folder:
+            problems.append(f"{repo}: send needs a folder, e.g. {repo} reports/ send")
+        lines.append(Line(repo, folder, "send" in rest and bool(folder), token))
+    return lines, problems
 
 
-def get(path: str, token: str, **params: object):
-    url = f"{API}{path}" + (f"?{urllib.parse.urlencode(params)}" if params else "")
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "github-weekly"}
+def get(url_path: str, token: str, /, raw: bool = False, **params: object):
+    url = f"{API}{url_path}" + (f"?{urllib.parse.urlencode(params)}" if params else "")
+    headers = {"Accept": f"application/vnd.github{'.raw' if raw else ''}+json", "User-Agent": "github-weekly"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=25) as reply:
-            return json.loads(reply.read())
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=60 if raw else 25) as reply:
+            return reply.read() if raw else json.loads(reply.read())
     except urllib.error.HTTPError as exc:
-        if exc.code == 409 and path.endswith("/commits"):
+        if exc.code == 409 and url_path.endswith("/commits"):
             return []  # a repo with no commits yet
         if exc.code in (403, 429) and exc.headers.get("X-RateLimit-Remaining") == "0":
             raise GitHubError("GitHub's hourly limit is used up") from None
@@ -83,28 +116,14 @@ def get(path: str, token: str, **params: object):
         raise GitHubError(f"no answer ({exc})") from None
 
 
-def pages(path: str, token: str, **params: object) -> list[dict]:
+def pages(url_path: str, token: str, /, **params: object) -> list[dict]:
     found: list[dict] = []
     for page in range(1, MAX_PAGES + 1):
-        batch = get(path, token, per_page=100, page=page, **params)
+        batch = get(url_path, token, per_page=100, page=page, **params)
         found += batch
         if len(batch) < 100:
             break
     return found
-
-
-def repos(name: str, token: str) -> list[dict]:
-    """The repos behind one line of accounts.txt; private ones when the token can see them."""
-    if "/" in name:
-        return [get(f"/repos/{name}", token)]
-    kind = get(f"/users/{name}", token).get("type")
-    if kind == "Organization":
-        found = pages(f"/orgs/{name}/repos", token, type="all")
-    elif token and get("/user", token).get("login", "").lower() == name.lower():
-        found = pages("/user/repos", token, affiliation="owner")
-    else:
-        found = pages(f"/users/{name}/repos", token)
-    return [r for r in found if not r.get("archived")]
 
 
 def clean(text: str, limit: int = 110) -> str:
@@ -146,56 +165,103 @@ def updates(repo: dict, token: str, since: str) -> list[str]:
     return out
 
 
-def find_repos(env: dict[str, str]) -> tuple[list[tuple[dict, str]], list[str]]:
-    found: dict[str, tuple[dict, str]] = {}
-    problems = []
-    for name, token_name in accounts(ACCOUNTS.read_text(encoding="utf-8")):
-        if token_name not in env and token_name != DEFAULT_TOKEN:
-            problems.append(f"{name}: {token_name} is not in .env")
-            continue
-        token = env.get(token_name, "")
-        try:
-            for repo in repos(name, token):
-                found.setdefault(repo["full_name"], (repo, token))
-        except GitHubError as exc:
-            problems.append(f"{name}: {exc}")
-    return list(found.values()), problems
+def changed_files(repo: dict, line: Line, token: str, since: str) -> list[tuple[str, str]]:
+    """(status, path) of files added, modified or removed in the line's folder, newest change first."""
+    path = f"/repos/{repo['full_name']}/commits"
+    found: dict[str, str] = {}
+    for commit in pages(path, token, since=since, path=line.folder)[:MAX_COMMITS]:
+        for file in get(f"{path}/{commit['sha']}", token).get("files") or []:
+            if file["filename"] == line.folder or file["filename"].startswith(line.folder + "/"):
+                found.setdefault(file["filename"], "changed" if file["status"] == "modified" else file["status"])
+    return [(status, name) for name, status in found.items()]
+
+
+def can_send(repo: dict) -> bool:
+    return bool((repo.get("permissions") or {}).get("push"))
+
+
+def download(repo: dict, name: str, token: str) -> Path | None:
+    """The file, saved where Hermes can attach it; None when it is too big for Telegram."""
+    path = f"/repos/{repo['full_name']}/contents/{urllib.parse.quote(name)}"
+    if get(path, token).get("size", 0) > MAX_BYTES:
+        return None
+    target = FILES / re.sub(r"[^\w.-]+", "-", f"{repo['full_name']}/{name}".replace("/", "_"))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(get(path, token, raw=True))
+    return target
+
+
+def folder_updates(repo: dict, line: Line, token: str, since: str) -> list[str]:
+    files = changed_files(repo, line, token, since)
+
+    def shown(name: str) -> str:
+        return (name.removeprefix(line.folder + "/")).replace("`", "")
+
+    if not files:
+        return []
+    out = [f"📁 {clean(line.folder)} ({len(files)})",
+           *(f"• {status}: `{shown(name)}`" for status, name in files[:20])]
+    if len(files) > 20:
+        out.append(f"   +{len(files) - 20} more")
+    if not line.send:
+        return out
+    if not can_send(repo):
+        return [*out, "Files are sent only from repos you can write to."]
+    present = [name for status, name in files if status != "removed"]
+    for name in present[:MAX_FILES]:
+        saved = download(repo, name, token)
+        out.append(f"MEDIA:{saved}" if saved else f"Too big for Telegram: `{shown(name)}`")
+    if len(present) > MAX_FILES:
+        out.append(f"Sent the newest {MAX_FILES} of {len(present)} files.")
+    return out
 
 
 def main(argv: list[str]) -> int:
-    if not ACCOUNTS.is_file():
-        print(f"GitHub updates: list the accounts to read in {ACCOUNTS}, one a line.")
+    if not REPOS.is_file():
+        print(f"GitHub updates: list the repos to follow in {REPOS}, one owner/repo a line.")
         return 1
-    found, problems = find_repos(tokens())
-    if "--check" in argv:
-        print("\n".join([*(f"{r['full_name']}{' (private)' if r.get('private') else ''}" for r, _ in found),
-                         f"{len(found)} repos", *(f"⚠️ {p}" for p in problems)]))
-        return 1 if problems else 0
+    lines, problems = parse(REPOS.read_text(encoding="utf-8"))
+    env = tokens()
+    show_all, check = "--all" in argv, "--check" in argv
     now = datetime.now(timezone.utc)
     week_ago, stamp = (now - timedelta(days=DAYS)).strftime(STAMP), now.strftime(STAMP)
-    last = json.loads(STATE.read_text(encoding="utf-8")) if STATE.is_file() and "--all" not in argv else {}
+    last = json.loads(STATE.read_text(encoding="utf-8")) if STATE.is_file() and not show_all else {}
 
-    def read(entry: tuple[dict, str]) -> list[str] | GitHubError:
-        repo, token = entry
+    def read(line: Line) -> tuple[dict, list[str]] | GitHubError:
         try:
-            return updates(repo, token, last.get(repo["full_name"], week_ago))
+            if line.token != DEFAULT_TOKEN and line.token not in env:
+                raise GitHubError(f"{line.token} is not in .env")
+            token, since = env.get(line.token, ""), last.get(line.key, week_ago)
+            repo = get(f"/repos/{line.repo}", token)
+            if check:
+                if line.folder:
+                    get(f"/repos/{line.repo}/contents/{urllib.parse.quote(line.folder)}", token)
+                return repo, []
+            return repo, folder_updates(repo, line, token, since) if line.folder else updates(repo, token, since)
         except GitHubError as exc:
             return exc
 
     with ThreadPoolExecutor(4) as pool:
-        results = list(zip((r for r, _ in found), pool.map(read, found)))
-    changed = [(repo, lines) for repo, lines in results if lines and not isinstance(lines, GitHubError)]
-    problems += [f"{repo['full_name']}: {exc}" for repo, exc in results if isinstance(exc, GitHubError)]
-    out = [f"**🐙 GitHub this week** · {len(changed)} of {len(found)} repos changed"]
-    for repo, lines in sorted(changed, key=lambda e: e[0].get("pushed_at") or "", reverse=True):
-        out += ["", f"**[{repo['full_name']}]({repo['html_url']})**", *lines]
+        results = list(zip(lines, pool.map(read, lines)))
+    problems += [f"{line.key}: {result}" for line, result in results if isinstance(result, GitHubError)]
+    good = [(line, *result) for line, result in results if not isinstance(result, GitHubError)]
+    if check:
+        for line, repo, _ in good:
+            files = "" if not line.send else ", sends files" if can_send(repo) else ", only names files (you cannot write to it)"
+            print(f"OK {line.key}{' (private)' if repo.get('private') else ''}{files}")
+        for problem in problems:
+            print(f"PROBLEM {problem}")
+        return 1 if problems else 0
+    changed = [(repo, found) for _, repo, found in good if found]
+    out = [f"**🐙 GitHub this week** · {len(changed)} of {len(lines)} changed"]
+    for repo, found in changed:
+        out += ["", f"**[{repo['full_name']}]({repo['html_url']})**", *found]
     if problems:
         out += ["", *(f"⚠️ {p}" for p in problems)]
     print("\n".join(out))
-    if "--all" not in argv:
-        read_ok = {repo["full_name"]: stamp for repo, lines in results if not isinstance(lines, GitHubError)}
-        STATE.write_text(json.dumps(last | read_ok, indent=1), encoding="utf-8")
-    return 0 if found else 1
+    if not show_all:
+        STATE.write_text(json.dumps(last | {line.key: stamp for line, _, _ in good}, indent=1), encoding="utf-8")
+    return 0 if good else 1
 
 
 if __name__ == "__main__":

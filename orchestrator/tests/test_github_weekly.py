@@ -1,4 +1,4 @@
-"""The GitHub poller: accounts file, private repos, what counts as an update, one report a change."""
+"""The GitHub poller: only the repos named, folders, files from your own repos, one report a change."""
 
 import contextlib
 import io
@@ -28,17 +28,16 @@ class Poller(unittest.TestCase):
         home = Path(folder.name)
         (home / "github").mkdir()
         (home / ".env").write_text("GITHUB_POLL_TOKEN=mine\nGITHUB_TOKEN_ORG='org'\n")
-        self.accounts = home / "github" / "accounts.txt"
-        self.accounts.write_text("me\nhttps://github.com/org GITHUB_TOKEN_ORG  # work\n")
-        for name, value in (("HOME", home), ("ACCOUNTS", self.accounts), ("STATE", home / "github" / "last_read.json")):
+        self.repos = home / "github" / "repos.txt"
+        self.repos.write_text("me/site\nhttps://github.com/org/app GITHUB_TOKEN_ORG  # work\n")
+        for name, value in (("HOME", home), ("REPOS", self.repos), ("FILES", home / "files"), ("STATE", home / "github" / "last_read.json")):
             patch = mock.patch.object(script, name, value)
             patch.start()
             self.addCleanup(patch.stop)
         self.calls = []
         self.answers = {
-            "/users/me": {"type": "User"}, "/users/org": {"type": "Organization"}, "/user": {"login": "Me"},
-            "/user/repos": [repo("me/site", 1, private=True), repo("me/old", 90), repo("me/gone", 1, archived=True)],
-            "/orgs/org/repos": [repo("org/app", 90)],
+            "/repos/me/site": repo("me/site", 1, private=True, permissions={"push": True}),
+            "/repos/org/app": repo("org/app", 90, permissions={"push": False}),
             "/repos/me/site/releases": [{"tag_name": "v2", "published_at": ago(1)}, {"tag_name": "v1", "published_at": ago(40)}],
             "/repos/me/site/commits": [{"commit": {"message": f"Fix {n}\n\nbody", "author": {"name": "Asha"}}} for n in range(6)],
             "/repos/org/app/issues": [
@@ -48,9 +47,9 @@ class Poller(unittest.TestCase):
                 {"title": "Only a comment", "created_at": ago(50), "user": {"login": "asha"}}],
         }
 
-    def get(self, path, token, **params):
-        self.calls.append((path, token, params))
-        answer = self.answers.get(path, [])
+    def get(self, url_path, token, /, raw=False, **params):
+        self.calls.append((url_path, token, params))
+        answer = b"%PDF" if raw else self.answers.get(url_path, [])
         if isinstance(answer, Exception):
             raise answer
         return answer
@@ -60,15 +59,14 @@ class Poller(unittest.TestCase):
         with mock.patch.object(script, "get", self.get), contextlib.redirect_stdout(out):
             return script.main(list(args)), out.getvalue()
 
-    def test_reports_changes_by_repo_with_each_accounts_own_token(self):
+    def test_reports_changes_by_repo_with_each_lines_own_token(self):
         code, text = self.run_script()
         self.assertEqual(code, 0)
-        self.assertIn("2 of 3 repos changed", text)
+        self.assertIn("2 of 2 changed", text)
         self.assertIn("🚀 Releases (1)\n• v2\n🔨 Commits (6)\n• Fix 0 (Asha)", text)
         self.assertIn("+2 more", text)
         self.assertIn("🔀 Pull requests (1)\n• merged: Login (ravi)\n🐞 Issues (1)\n• opened: Crash (asha)", text)
         self.assertNotIn("Only a comment", text)
-        self.assertNotIn("me/gone", text)
         self.assertEqual({t for p, t, _ in self.calls if "org" in p}, {"org"})
         self.assertEqual({t for p, t, _ in self.calls if "me/" in p}, {"mine"})
 
@@ -89,12 +87,31 @@ class Poller(unittest.TestCase):
         with fail(401), self.assertRaisesRegex(script.GitHubError, "wrong or expired"):
             script.get("/user", "x")
 
-    def test_check_lists_repos_and_names_a_missing_token(self):
-        self.accounts.write_text("me\nother GITHUB_TOKEN_OTHER\n")
+    def test_a_folder_reports_only_its_files_and_sends_them_from_a_repo_you_can_write_to(self):
+        self.repos.write_text("me/site reports send\norg/app reports/ send GITHUB_TOKEN_ORG\n")
+        for name in ("me/site", "org/app"):
+            self.answers[f"/repos/{name}/commits"] = [{"sha": "b"}, {"sha": "a"}]
+            self.answers[f"/repos/{name}/commits/b"] = {"files": [{"filename": "reports/old.pdf", "status": "removed"},
+                                                                 {"filename": "src/x.py", "status": "added"}]}
+            self.answers[f"/repos/{name}/commits/a"] = {"files": [{"filename": "reports/old.pdf", "status": "added"},
+                                                                 {"filename": "reports/Q3 plan.pdf", "status": "added"}]}
+        self.answers["/repos/me/site/contents/reports/Q3%20plan.pdf"] = {"size": 4}
+        text = self.run_script()[1]
+        mine, other = text.split("**[org/app]")
+        self.assertIn("📁 reports (2)\n• removed: `old.pdf`\n• added: `Q3 plan.pdf`\nMEDIA:", mine)
+        self.assertEqual(mine.count("MEDIA:"), 1)
+        self.assertEqual((script.FILES / "me_site_reports_Q3-plan.pdf").read_bytes(), b"%PDF")
+        self.assertNotIn("x.py", text)
+        self.assertNotIn("MEDIA:", other)
+        self.assertIn("only from repos you can write to", other)
+
+    def test_check_names_what_is_wrong_and_a_whole_account_is_refused(self):
+        self.repos.write_text("me/site\nmedoc\norg/app GITHUB_TOKEN_OTHER\n")
         code, text = self.run_script("--check")
         self.assertEqual(code, 1)
-        self.assertIn("me/site (private)", text)
-        self.assertIn("other: GITHUB_TOKEN_OTHER is not in .env", text)
+        self.assertIn("OK me/site (private)", text)
+        self.assertIn("PROBLEM medoc: name one repo", text)
+        self.assertIn("GITHUB_TOKEN_OTHER is not in .env", text)
 
 
 if __name__ == "__main__":
