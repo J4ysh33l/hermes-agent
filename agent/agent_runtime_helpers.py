@@ -3091,7 +3091,8 @@ def _iter_pool_sockets(client: Any):
     is empty during checkout)."""
     try:
         # Some SDK wrappers *are* the httpx client; fall through so mount-aware discovery runs.
-        http_client = getattr(client, "_client", None)
+        # The OpenAI SDK keeps its httpx client on ``_client``; the native Gemini client on ``_http``.
+        http_client = getattr(client, "_client", None) or getattr(client, "_http", None)
         pools = list(_iter_httpx_pools_with_owner(client if http_client is None else http_client))
     except Exception:
         return

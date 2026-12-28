@@ -16,6 +16,7 @@ import pytest
 
 from agent import process_bootstrap
 from agent.agent_runtime_helpers import _iter_pool_sockets, force_close_tcp_sockets
+from agent.gemini_native_adapter import GeminiAPIError, GeminiNativeClient
 from agent.process_bootstrap import build_keepalive_http_client
 
 
@@ -158,6 +159,59 @@ def test_force_close_only_touches_owning_clients_inflight_sockets(no_proxy_env, 
         assert len(list(_iter_pool_sockets(b))) == 1
     a.close()
     b.close()
+
+
+@pytest.fixture
+def stalled_gemini_server():
+    """Accepts the request, then sends only SSE comments: the socket stays busy, so the client's
+    read timeout never fires, but no answer comes. Yields ``(base_url, streaming event)``."""
+    streaming, stop = threading.Event(), threading.Event()
+
+    class StalledHandler(_Handler):
+        def do_POST(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            try:
+                while not stop.wait(0.05):
+                    self.wfile.write(b": keepalive\n\n")
+                    streaming.set()
+            except OSError:
+                pass  # the client hung up, which is what an abort should cause
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), StalledHandler)
+    server.daemon_threads = True
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}", streaming
+    finally:
+        stop.set()
+        server.shutdown()
+        server.server_close()
+
+
+def test_abort_ends_a_stalled_gemini_stream(no_proxy_env, stalled_gemini_server):
+    """The native Gemini client keeps its httpx client on ``_http``, not ``_client``. The abort
+    found no socket there, so a stalled request ran on for up to 20 minutes."""
+    base_url, streaming = stalled_gemini_server
+    client = GeminiNativeClient(
+        api_key="test-key", base_url=base_url, http_client=build_keepalive_http_client(base_url))
+
+    def read_stream():
+        try:
+            list(client.chat.completions.create(
+                model="gemini-3.1-flash-lite", messages=[{"role": "user", "content": "hi"}], stream=True))
+        except GeminiAPIError:
+            pass  # a cut connection may surface as an error or as a plain end of stream
+
+    worker = threading.Thread(target=read_stream, daemon=True)
+    worker.start()
+    assert streaming.wait(5)
+
+    assert force_close_tcp_sockets(client) == 1
+    worker.join(5)
+    assert not worker.is_alive()
+    client.close()
 
 
 def test_shared_transport_cache_is_bounded(no_proxy_env, monkeypatch):
