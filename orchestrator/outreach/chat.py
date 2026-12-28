@@ -4,7 +4,8 @@ Fixed forms are read by the script (no model). Anything else is one model call
 (``understand.read_request``) and always ends in a plan you approve. Only a command you type
 (``/slack yes``, ``/meet yes``) sends a plan; ``draft`` can only save one.
 
-Sent at once, without a plan: ``/slack send``, ``/slack schedule`` (your exact words), and
+Sent at once, without a plan: ``/slack send``, ``/slack schedule`` (your exact words, to people or
+#channels), and
 ``/meet <time> <one person>`` when that exact time is free.
 """
 
@@ -27,6 +28,7 @@ from .session import Session
 SLACK_HELP = """**/slack** — send Slack messages as you (sends go out under your name)
 /slack send @priya @rahul: Please send the Q3 numbers by 5 — sends now, your exact words
 /slack send group @priya @rahul: … — one group DM instead of one DM each
+/slack send #home: … — a post in a channel you are in; draft and schedule take #channels too
 /slack schedule tomorrow 9am @priya: … — Slack delivers it at that time
 /slack draft @priya @rahul @amit: ask each for their Q3 numbers by Friday — the model writes one
    professional message per person; you see them first
@@ -46,6 +48,7 @@ MEET_HELP = """**/meet** — book Outlook meetings (Teams link) and tell people 
 Plans wait for your yes; one person at an exact free time is booked at once. /menu — all your commands"""
 
 COLON = re.compile(r":(?!\d)")  # the colon before your text, not the one inside 15:00
+CHANNEL = re.compile(r"#([^\s,;:]+)[\s,]*")
 
 
 def _split(arg: str) -> tuple[str, str]:
@@ -57,6 +60,11 @@ def _names(words: str) -> list[str]:
     parts = words.split(",") if "," in words else words.split()
     words = (p.strip().strip(",.;:").strip() for p in parts)
     return [w for w in words if clean(w) and w.lower() != "and"]
+
+
+def _channels(head: str) -> tuple[list[str], str]:
+    """The #channels named before the colon (without '#'), and the other words."""
+    return list(dict.fromkeys(CHANNEL.findall(head))), CHANNEL.sub(" ", head).strip(" ,")
 
 
 def _fixed_names(rest: str) -> list[str] | None:
@@ -126,6 +134,7 @@ def _send(session: Session, arg: str, scheduled: bool) -> str:
     group = head.lower().startswith("group ")
     if group:
         head = head[6:]
+    channels, head = _channels(head)
     send_at = None
     if scheduled:
         h = Head(head, session.local_now.date())
@@ -133,8 +142,10 @@ def _send(session: Session, arg: str, scheduled: bool) -> str:
             raise OutreachError("Give a time: /slack schedule tomorrow 9am @priya: …")
         send_at = datetime.combine(h.day or session.local_now.date(), h.start, session.tz)
         head = h.rest
-    people = _find(session, _names(head), at_once=True)
-    plan = build.messages(session, people, {p.slack_id: text for p in people}, group=group, send_at=send_at)
+    names = _names(head)
+    people = _find(session, names, at_once=True) if names or not channels else []
+    texts = dict.fromkeys([p.slack_id for p in people] + [f"#{c}" for c in channels], text)
+    plan = build.messages(session, people, texts, group=group, send_at=send_at, channels=channels)
     if not plan.lines:
         return "Nothing sent. " + " ".join(plan.notes)
     report = execute.run(session, plan, list(range(len(plan.lines))))
@@ -146,14 +157,13 @@ def _draft(session: Session, arg: str) -> str:
     if not text:
         raise OutreachError("Say what to tell them after a colon: /slack draft @priya @rahul: …")
     group = head.lower().startswith("group ")
-    people = _find(session, _names(head[6:] if group else head))
+    channels, rest = _channels(head[6:] if group else head)
+    names = _names(rest)
+    people = _find(session, names) if names or not channels else []
     on_slack = [p for p in people if p.slack_id] or people
-    if group:
-        texts = understand.write_messages(session.http, session.gemini_key, on_slack[:1], text, session.settings)
-        texts = {p.slack_id: texts[on_slack[0].slack_id] for p in on_slack}
-    else:
-        texts = understand.write_messages(session.http, session.gemini_key, on_slack, text, session.settings)
-    return _save(session, build.messages(session, people, texts, group=group, title="Slack drafts"))
+    texts = understand.write_messages(session.http, session.gemini_key, on_slack[:1] if group else on_slack, text,
+                                      session.settings, channels)
+    return _save(session, build.messages(session, people, texts, group=group, title="Slack drafts", channels=channels))
 
 
 def _edit(session: Session, arg: str) -> str:
@@ -164,7 +174,7 @@ def _edit(session: Session, arg: str) -> str:
     if not number.isdigit() or not 1 <= int(number) <= len(plan.lines) or not text.strip():
         return "Usage: /slack edit 2 <new text>"
     old = plan.lines[int(number) - 1]
-    who = old.label.split(":", 1)[0]
+    who = _split(old.label)[0]
     actions = tuple(type(a)(**{**a.__dict__, "text": text.strip()}) for a in old.actions)
     lines = list(plan.lines)
     lines[int(number) - 1] = Line(f"{who}: {text.strip()}", actions)
@@ -210,25 +220,51 @@ def _allhands(session: Session, arg: str) -> str | None:
     return _save(session, plan)
 
 
+def _exact_posts(session: Session, raw: str) -> str | None:
+    """``#dev-logs: <text>`` → a saved plan with exactly that text. None for any other wording.
+    No model: it would shorten a text that is already written."""
+    head, text = _split(raw)
+    channels, rest = _channels(head)
+    if not channels or not text or _names(rest):
+        return None
+    return _save(session, build.messages(session, [], {f"#{c}": text for c in channels}, title="Slack drafts",
+                                         channels=channels))
+
+
+def _messages_from(session: Session, req: understand.Request) -> str:
+    # The model sometimes lists the channel among the people, as "#name".
+    named = [req.channel, *(p.lstrip("#") for p in req.people if p.startswith("#"))]
+    channels = list(dict.fromkeys(filter(None, named)))
+    words = [p for p in req.people if not p.startswith("#")]
+    people = _find(session, words) if words or not channels else []
+    said = {clean(to).lstrip("#").lower(): body for to, body in req.messages}
+    if len(channels) == 1 and not words and len(said) == 1:
+        said = {channels[0].lower(): next(iter(said.values()))}  # one recipient, however the model spelled it
+    texts = {}
+    for name in channels:
+        body = said.pop(name.lower(), "")
+        if not body:
+            raise OutreachError(f"The model wrote nothing for #{name}. Try /slack draft #{name}: …")
+        texts[f"#{name}"] = body
+    shared = next(iter(said.values()), "")
+    for word in words:
+        person = session.directory.find(word).person
+        body = shared if req.group else said.get(clean(word).lower(), "")
+        if person is None or not body:
+            raise OutreachError(f"The model wrote nothing for {word}. Try /slack draft.")
+        texts.setdefault(person.slack_id, body)
+    send_at = req.send_at.replace(tzinfo=session.tz) if req.send_at else None
+    return _save(session, build.messages(session, people, texts, group=req.group, send_at=send_at,
+                                         title="Slack drafts", channels=channels))
+
+
 def from_sentence(session: Session, text: str) -> str:
     """Any sentence → one model call → a saved plan and its preview. Never sends."""
     req = understand.read_request(session.http, session.gemini_key, text, session.settings, session.local_now)
     s = session.settings
     day = req.day or session.local_now.date()
     if req.kind == "messages":
-        people = _find(session, list(req.people))
-        said = {clean(to).lower(): body for to, body in req.messages}
-        first = req.messages[0][1] if req.messages else ""
-        texts = {}
-        for word in req.people:
-            person = session.directory.find(word).person
-            body = first if req.group else said.get(clean(word).lower(), "")
-            if person is None or not body:
-                raise OutreachError(f"The model wrote nothing for {word}. Try /slack draft.")
-            texts.setdefault(person.slack_id, body)
-        send_at = req.send_at.replace(tzinfo=session.tz) if req.send_at else None
-        return _save(session, build.messages(session, people, texts, group=req.group, send_at=send_at,
-                                             title="Slack drafts"))
+        return _messages_from(session, req)
     if req.start is None:
         raise OutreachError("Say a start time, e.g. 'from 3 to 6' or 'at 4pm'.")
     if req.kind == "allhands":
@@ -279,13 +315,17 @@ SLACK: dict[str, Handler] = {
 }
 
 
+def _save_draft(session: Session, raw: str) -> str:
+    return _exact_posts(session, raw) or from_sentence(session, raw)
+
+
 def _slack(session: Session, raw: str) -> str:
     word, _, arg = raw.strip().partition(" ")
     if word.lower() in PLAN_WORDS:
         return PLAN_WORDS[word.lower()](session, "slack", arg)
     if word.lower() in SLACK:
         return SLACK[word.lower()](session, arg)
-    return from_sentence(session, raw)
+    return _save_draft(session, raw)
 
 
 def _meet(session: Session, raw: str) -> str:
@@ -317,5 +357,6 @@ def handle_meet(raw: str, state_dir: Path | None = None, http: Http | None = Non
 
 
 def draft(sentence: str, state_dir: Path | None = None, http: Http | None = None, now: float | None = None) -> str:
-    """For Hermes' agent: saves a plan from a sentence. It cannot send; you approve in Telegram."""
-    return _guarded(from_sentence, sentence, state_dir, http, now)
+    """For Hermes' agent: saves a plan from a sentence, or from ``#channel: <exact text>``.
+    It cannot send; you approve in Telegram."""
+    return _guarded(_save_draft, sentence, state_dir, http, now)

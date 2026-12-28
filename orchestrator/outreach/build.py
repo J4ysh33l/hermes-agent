@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone, UTC
 
@@ -40,8 +41,10 @@ def _short(text: str, limit: int = 90) -> str:
 
 # ------------------------------------------------------------------ Slack messages
 def messages(session: Session, people: list[Person], texts: dict[str, str], *, group: bool = False,
-             send_at: datetime | None = None, title: str = "", notes: list[str] | None = None) -> Plan:
-    """``texts``: slack_id → text (in group mode the first person's text is used)."""
+             send_at: datetime | None = None, title: str = "", notes: list[str] | None = None,
+             channels: Sequence[str] = ()) -> Plan:
+    """``texts``: slack_id or "#channel" → text (in group mode the first person's text is used).
+    A channel in ``channels`` that you are not in stops the whole plan."""
     notes = list(notes or [])
     on_slack = [p for p in people if p.slack_id]
     notes += [f"{p.name} has no Slack account; not messaged." for p in people if not p.slack_id]
@@ -62,6 +65,11 @@ def messages(session: Session, people: list[Person], texts: dict[str, str], *, g
         lines += [Line(f"{p.name}{later}: {texts[p.slack_id]}",
                        (Action(kind, text=texts[p.slack_id], user_ids=(p.slack_id,), post_at=when),))
                   for p in on_slack]
+    for name in channels:
+        conv = slackapi.channel(session.http, session.slack_token, name)
+        text = texts[f"#{name}"]
+        lines.append(Line(f"#{conv['name']}{later}: {text}",
+                          (Action("channel_post", text=text, channel_id=conv["id"], post_at=when),)))
     return Plan("slack", title or "Slack messages", tuple(lines), session.now, tuple(notes))
 
 

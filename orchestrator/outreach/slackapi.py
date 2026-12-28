@@ -62,8 +62,8 @@ def by_email(http: Http, token: str, email: str) -> dict | None:
 
 
 def channel(http: Http, token: str, name: str) -> dict:
-    """A channel you are in, by name (without '#')."""
-    want = name.lstrip("#").lower()
+    """A channel you are in, by name, with or without '#'. "dev logs" finds #dev-logs."""
+    want = "-".join(name.lstrip("#").lower().split())
     for conv in paged(http, token, "users.conversations", "channels", types="public_channel,private_channel",
                       exclude_archived="true"):
         if conv.get("name", "").lower() == want:

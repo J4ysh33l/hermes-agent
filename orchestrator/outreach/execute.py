@@ -39,7 +39,11 @@ def _event(session: Session, action: Action) -> str:
 
 
 def _post(session: Session, action: Action, join: str) -> None:
-    slackapi.send(session.http, session.slack_token, action.channel_id, with_join(action.text, join))
+    text = with_join(action.text, join)
+    if action.post_at:
+        slackapi.schedule(session.http, session.slack_token, action.channel_id, text, action.post_at)
+    else:
+        slackapi.send(session.http, session.slack_token, action.channel_id, text)
 
 
 def _who(action: Action) -> str:

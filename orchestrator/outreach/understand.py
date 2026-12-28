@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
 from typing import Any, Literal
@@ -27,7 +28,7 @@ from .people import Person
 from .settings import Settings
 
 RequestKind = Literal["messages", "meetings", "allhands"]
-FACTS = ("Write as the sender, one message per person, at most 90 words. Say exactly what was asked, "
+FACTS = ("Write as the sender, one message per person or channel, at most 90 words. Say exactly what was asked, "
          "with the same facts, dates and deadlines; invent nothing. No placeholders like [Name]. "
          "The style notes and examples below show only how the sender writes; never copy their facts.")
 
@@ -41,7 +42,7 @@ that sends Slack messages as them and books Outlook meetings. The script does al
 Return JSON only:
 {{"kind": "messages" | "meetings" | "allhands",
  "people": ["each person exactly as written: name, @handle or email"],
- "channel": "Slack channel name without # (allhands only, else empty)",
+ "channel": "Slack channel name without #, for allhands or a post in a channel, else empty",
  "date": "YYYY-MM-DD (today unless another day is said)",
  "start": "HH:MM 24-hour or empty", "end": "HH:MM 24-hour or empty",
  "length_min": minutes per meeting, 0 if not said,
@@ -49,18 +50,20 @@ Return JSON only:
  "topic": "short professional title, 2 to 8 words, no names, empty if none",
  "group": true only if one shared group message is asked for,
  "send_at": "YYYY-MM-DD HH:MM if the message should go later, else empty",
- "messages": [{{"to": "person as in people", "text": "..."}}]}}
+ "messages": [{{"to": "person as in people, or #channel", "text": "..."}}]}}
 Rules: "meetings" means one-on-ones, one meeting per person. "All hands", "town hall" or a meeting
 posted to a channel is "allhands". Work hours: "3 to 6" means 15:00 to 18:00 unless "am" is said.
+Posting or sharing a text in a channel ("share this in dev logs") is kind "messages": set "channel" and
+write one message with "to" "#channel". A channel that is only mentioned is not a recipient.
 "messages" only for kind "messages", one per person (or one if group). {style}
 
 Request: <<<{text}>>>"""
 
-WRITE = """Write one Slack direct message per person below, sent by a busy founder. {style}
-People:
+WRITE = """Write one Slack message per person or channel below, sent by a busy founder. {style}
+Recipients:
 {people}
 What to tell them: <<<{text}>>>
-Return JSON only: {{"messages": [{{"to": "p1", "text": "..."}}]}}, where "to" is the id before "=" (p1, p2, ...)."""
+Return JSON only: {{"messages": [{{"to": "p1", "text": "..."}}]}}, where "to" is the id before "=" (p1, c1, ...)."""
 
 PICK = """Each row is a Slack message or email sent to a busy founder in the last few days. Pick the rows
 where the sender asks to meet, call or talk with the founder, and has not been given a time yet.
@@ -175,20 +178,24 @@ def _messages_schema(ids: list[str]) -> dict[str, Any]:
     return {"type": "OBJECT", "properties": {"messages": {"type": "ARRAY", "items": item}}, "required": ["messages"]}
 
 
-def write_messages(http: Http, key: str, people: list[Person], text: str, settings: Settings) -> dict[str, str]:
-    """slack_id → message. Everyone named must get one, or the whole draft fails."""
-    ids = {f"p{n}": p for n, p in enumerate(people, start=1)}
-    rows = "\n".join(f"{k} = {p.name} (first name {p.first})" for k, p in ids.items())
-    # Models sometimes answer with the full name instead of the id; both name one person here.
-    keys = {k.casefold(): p for k, p in ids.items()} | {p.name.casefold(): p for p in people}
+def write_messages(http: Http, key: str, people: list[Person], text: str, settings: Settings,
+                   channels: Sequence[str] = ()) -> dict[str, str]:
+    """slack_id or "#channel" → message. Everyone named must get one, or the whole draft fails."""
+    ids = {f"p{n}": (p.slack_id, p.name) for n, p in enumerate(people, start=1)}
+    ids |= {f"c{n}": (f"#{name}", f"#{name}") for n, name in enumerate(channels, start=1)}
+    rows = "\n".join([*(f"p{n} = {p.name} (first name {p.first})" for n, p in enumerate(people, start=1)),
+                      *(f"c{n} = #{name} (a channel: one post for everyone in it)"
+                        for n, name in enumerate(channels, start=1))])
+    # Models sometimes answer with the full name instead of the id; both name one recipient here.
+    keys = {k: to for k, (to, _name) in ids.items()} | {name.casefold(): to for to, name in ids.values()}
     raw = _ask(http, key, WRITE.format(style=style(settings), people=rows, text=text.strip()[:3000]),
-               settings.models_for(len(people)), "write", 300 + 150 * len(people), _messages_schema(list(ids)))
+               settings.models_for(len(ids)), "write", 300 + 150 * len(ids), _messages_schema(list(ids)))
     out = {}
     for m in raw.get("messages") or []:
-        person = keys.get(str(m.get("to") or "").strip().casefold()) if isinstance(m, dict) else None
-        if person:
-            out[person.slack_id] = str(m.get("text") or "").strip()[:1500]
-    missing = [p.name for p in people if not out.get(p.slack_id)]
+        to = keys.get(str(m.get("to") or "").strip().casefold()) if isinstance(m, dict) else None
+        if to:
+            out[to] = str(m.get("text") or "").strip()[:1500]
+    missing = [name for to, name in ids.values() if not out.get(to)]
     if missing:
         raise OutreachError("The model skipped " + ", ".join(missing) + ". Try again.")
     return out
