@@ -244,17 +244,23 @@ class SlackChannels(Base):
     def posted(self):
         return [(p["channel"], p["text"]) for p in self.posts()]
 
-    def test_send_posts_in_a_channel_at_once_in_your_exact_words(self):
-        self.assertIn("Sent", self.slack("send #home: Release is out: v2"))
+    def test_send_to_a_channel_waits_for_yes_and_keeps_your_exact_words(self):
+        self.assertIn("/slack yes", self.slack("send #home: Release is out: v2"))
+        self.assertEqual(self.posts(), [])
+        self.assertIn("Sent", self.slack("yes"))
         self.assertEqual(self.posted(), [("CHOME", "Release is out: v2")])
         self.assertEqual(self.model_calls(), [])
 
     def test_send_reaches_channels_and_people_named_together(self):
         self.slack("send #home, #core, @priya: Release is out")
+        self.assertEqual(self.posts(), [])  # the person waits too: one command, one yes
+        self.slack("yes")
         self.assertCountEqual([p["channel"] for p in self.posts()], ["CHOME", "CCORE", "D-U1"])
 
     def test_a_scheduled_channel_post_waits_in_slack_and_is_not_posted_now(self):
-        self.slack("schedule tomorrow 9am #home: Good morning")
+        self.assertIn("/slack yes", self.slack("schedule tomorrow 9am #home: Good morning"))
+        self.assertEqual(self.scheduled(), [])
+        self.slack("yes")
         body, = self.scheduled()
         self.assertEqual((body["channel"], body["text"]), ("CHOME", "Good morning"))
         self.assertEqual(body["post_at"], int(datetime(2026, 11, 24, 9, 0, tzinfo=IST).timestamp()))

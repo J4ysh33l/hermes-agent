@@ -9,7 +9,7 @@ one call per request. Only a command **you** type sends a plan: `/slack yes` or 
 | You type | Model calls | What happens |
 |---|---|---|
 | `/slack send @priya @rahul: <text>` | 0 | Sent at once, your exact words, one DM each (`send group …` for one group DM) |
-| `/slack send #home: <text>` | 0 | A post in a channel you are in; `schedule` and `draft` take `#channels` too, also mixed with people |
+| `/slack send #home: <text>` | 0 | A post in a channel you are in → preview → `/slack yes`. `schedule` and `draft` take `#channels` too, also mixed with people; the whole command then waits |
 | `/slack schedule tomorrow 9am @priya: <text>` | 0 | Slack holds it and delivers it then (`chat.scheduleMessage`) |
 | `/slack draft @a @b @c: <what each should do>` | 1 | One message per person, in your style → preview → `/slack yes` |
 | `/slack #home: <text>` · `/slack #home tomorrow 9am: <text>` | 0 | Your exact words → preview → `/slack yes` (with a time, Slack holds the post until then) |
@@ -42,6 +42,7 @@ people, 15:00–19:00, 15 min each → 15:00, 15:20, … 18:00–18:15.
 
 ## Safety
 
+- A command that names a `#channel` never sends without `/slack yes`.
 - A name that matches two people stops the whole command. Nothing goes to a guess.
 - At most `daily_cap` (50) sends a day: Slack messages, invites and channel posts. A batch over the
   cap is refused whole, never cut off halfway.

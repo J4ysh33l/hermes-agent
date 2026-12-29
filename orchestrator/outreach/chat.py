@@ -4,9 +4,9 @@ Fixed forms are read by the script (no model). Anything else is one model call
 (``understand.read_request``) and always ends in a plan you approve. Only a command you type
 (``/slack yes``, ``/meet yes``) sends a plan; ``draft`` can only save one.
 
-Sent at once, without a plan: ``/slack send``, ``/slack schedule`` (your exact words, to people or
-#channels), and
-``/meet <time> <one person>`` when that exact time is free.
+Sent at once, without a plan: ``/slack send`` and ``/slack schedule`` to people only (your exact
+words), and ``/meet <time> <one person>`` when that exact time is free. Anything that names a #channel
+waits for ``/slack yes``.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from .session import Session
 SLACK_HELP = """**/slack** — send Slack messages as you (sends go out under your name)
 /slack send @priya @rahul: Please send the Q3 numbers by 5 — sends now, your exact words
 /slack send group @priya @rahul: … — one group DM instead of one DM each
-/slack send #home: … — a post in a channel you are in; draft and schedule take #channels too
+/slack send #home: … — a post in a channel you are in, after your yes; draft and schedule take #channels too
 /slack schedule tomorrow 9am @priya: … — Slack delivers it at that time
 /slack draft @priya @rahul @amit: ask each for their Q3 numbers by Friday — the model writes one
    professional message per person; you see them first
@@ -149,6 +149,8 @@ def _send(session: Session, arg: str, scheduled: bool) -> str:
     plan = build.messages(session, people, texts, group=group, send_at=send_at, channels=channels)
     if not plan.lines:
         return "Nothing sent. " + " ".join(plan.notes)
+    if channels:  # everyone in the channel sees it: always a preview first
+        return _save(session, plan)
     report = execute.run(session, plan, list(range(len(plan.lines))))
     return "\n".join([report, *(f"⚠️ {n}" for n in plan.notes)])
 
