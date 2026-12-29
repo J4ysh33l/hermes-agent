@@ -39,13 +39,21 @@ def _event(session: Session, action: Action) -> str:
 
 
 def _post(session: Session, action: Action, join: str) -> None:
-    slackapi.send(session.http, session.slack_token, action.channel_id, with_join(action.text, join))
+    text = with_join(action.text, join)
+    if action.post_at:
+        slackapi.schedule(session.http, session.slack_token, action.channel_id, text, action.post_at)
+    else:
+        slackapi.send(session.http, session.slack_token, action.channel_id, text)
 
 
 def _who(action: Action) -> str:
     if action.kind == "event":
         return ", ".join(e for _n, e in action.attendees[:5]) + (" …" if len(action.attendees) > 5 else "")
     return action.channel_id or ",".join(action.user_ids)
+
+
+def _done(word: str, lines: list[int]) -> str:
+    return f"✅ {word}: line{'s' if len(lines) != 1 else ''} {', '.join(map(str, lines))}" if lines else ""
 
 
 def run(session: Session, plan: Plan, picked: list[int]) -> str:
@@ -56,6 +64,7 @@ def run(session: Session, plan: Plan, picked: list[int]) -> str:
         return (f"Not sent: this needs {need} sends and {used} of today's {cap} are used. "
                 "Pick fewer lines (yes 1,2) or raise outreach.daily_cap in brief.yaml.")
     done, failed = [], []
+    later = {i + 1 for i in picked if any(a.post_at for a in plan.lines[i].actions)}  # Slack holds these
     for index in picked:
         line = plan.lines[index]
         join = ""
@@ -74,7 +83,8 @@ def run(session: Session, plan: Plan, picked: list[int]) -> str:
             session.store.log(session.now, action.kind, _who(action), action.subject or action.text, True)
         else:
             done.append(index + 1)
-    out = [f"✅ Sent: line{'s' if len(done) != 1 else ''} {', '.join(map(str, done))}" if done else "Nothing was sent."]
+    out = [_done("Sent", [n for n in done if n not in later]), _done("Scheduled in Slack", [n for n in done if n in later])]
+    out = [row for row in out if row] or ["Nothing was sent."]
     if failed:
         out += ["", "❌ Failed (the rest of that line was not sent):"] + failed
     return "\n".join(out)

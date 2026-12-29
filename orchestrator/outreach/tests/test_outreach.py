@@ -5,6 +5,8 @@ Run: python3 orchestrator/outreach/tests/test_outreach.py   (or orchestrator/run
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import sys
 import tempfile
@@ -20,7 +22,7 @@ sys.path.insert(0, str(ROOT / "orchestrator/brief/tests"))
 from fakes import FakeHttp, http_error
 
 from orchestrator.brief.sources import outlook
-from orchestrator.outreach import chat, slots, times
+from orchestrator.outreach import chat, cli, slots, times
 
 IST = ZoneInfo("Asia/Kolkata")
 NOW = datetime(2026, 11, 23, 10, 0, tzinfo=IST).timestamp()  # Monday 10:00 IST
@@ -233,6 +235,100 @@ class SlackSend(Base):
         reply = self.slack("send @amit @neha: two")
         self.assertIn("Not sent", reply)
         self.assertEqual(len(self.posts()), 2)
+
+
+class SlackChannels(Base):
+    def scheduled(self):
+        return [c.json_body for c in self.http.calls if c.url.startswith(SLACK + "chat.scheduleMessage")]
+
+    def posted(self):
+        return [(p["channel"], p["text"]) for p in self.posts()]
+
+    def test_send_posts_in_a_channel_at_once_in_your_exact_words(self):
+        self.assertIn("Sent", self.slack("send #home: Release is out: v2"))
+        self.assertEqual(self.posted(), [("CHOME", "Release is out: v2")])
+        self.assertEqual(self.model_calls(), [])
+
+    def test_send_reaches_channels_and_people_named_together(self):
+        self.slack("send #home, #core, @priya: Release is out")
+        self.assertCountEqual([p["channel"] for p in self.posts()], ["CHOME", "CCORE", "D-U1"])
+
+    def test_a_scheduled_channel_post_waits_in_slack_and_is_not_posted_now(self):
+        self.slack("schedule tomorrow 9am #home: Good morning")
+        body, = self.scheduled()
+        self.assertEqual((body["channel"], body["text"]), ("CHOME", "Good morning"))
+        self.assertEqual(body["post_at"], int(datetime(2026, 11, 24, 9, 0, tzinfo=IST).timestamp()))
+        self.assertEqual(self.posts(), [])
+
+    def test_a_channel_you_are_not_in_sends_nothing_to_anyone(self):
+        reply = self.slack("send @priya #nowhere: hello")
+        self.assertIn("#nowhere", reply)
+        self.assertEqual(self.posts(), [])
+
+    def test_a_channel_and_exact_text_is_saved_word_for_word_without_the_model(self):
+        for save in (self.slack, lambda words: chat.draft(words, self.state, self.http, NOW)):
+            self.assertIn("/slack yes", save("#home: Dev log\n- fixed: search"))
+            self.assertEqual((self.posts(), self.model_calls()), ([], []))
+        self.slack("yes")
+        self.assertEqual(self.posted(), [("CHOME", "Dev log\n- fixed: search")])
+
+    def test_a_timed_channel_text_is_held_by_slack_after_yes_word_for_word(self):
+        self.assertIn("tomorrow 9:00 AM", self.slack("#home tomorrow 9:00: Dev log\n- fixed: search"))
+        self.assertEqual((self.scheduled(), self.posts(), self.model_calls()), ([], [], []))
+        reply = self.slack("yes")
+        self.assertIn("Scheduled in Slack: line 1", reply)
+        self.assertNotIn("Sent", reply)
+        body, = self.scheduled()
+        self.assertEqual((body["channel"], body["text"], body["post_at"]),
+                         ("CHOME", "Dev log\n- fixed: search", int(datetime(2026, 11, 24, 9, 0, tzinfo=IST).timestamp())))
+        self.assertEqual(self.posts(), [])
+
+    def test_a_channel_text_with_a_day_but_no_time_or_a_past_time_saves_nothing(self):
+        self.assertIn("Give a time", self.slack("#home tomorrow: hello"))
+        self.assertIn("passed", self.slack("#home 9am: hello"))
+        self.assertIn("Nothing is waiting", self.slack("yes"))
+        self.assertEqual((self.scheduled(), self.posts(), self.model_calls()), ([], [], []))
+
+    def test_one_yes_sends_once(self):
+        self.slack("#home: hello")
+        self.slack("yes")
+        self.assertIn("Nothing is waiting", self.slack("yes"))
+        self.assertEqual(self.posted(), [("CHOME", "hello")])
+
+    def test_a_drafted_channel_post_waits_for_yes(self):
+        self.model({"messages": [{"to": "p1", "text": "Priya, please test."}, {"to": "c1", "text": "Testing today."}]})
+        self.assertIn("#home: Testing today.", self.slack("draft @priya #home: testing today"))
+        self.assertEqual(self.posts(), [])
+        self.slack("yes")
+        self.assertEqual(self.posted(), [("D-U1", "Priya, please test."), ("CHOME", "Testing today.")])
+
+    def test_a_sentence_about_a_channel_waits_for_yes(self):
+        for people, to in (([], "#home"), (["#home"], "home channel")):
+            self.model({"kind": "messages", "people": people, "channel": "" if people else "home",
+                        "messages": [{"to": to, "text": "Launch is Friday."}]})
+            self.assertIn("#home: Launch is Friday.", self.slack("let home know the launch is friday"))
+            self.assertEqual(self.posts(), [])
+        self.slack("yes")
+        self.assertEqual(self.posted(), [("CHOME", "Launch is Friday.")])
+
+    def test_a_channel_the_model_wrote_nothing_for_saves_no_plan(self):
+        self.model({"kind": "messages", "people": ["@priya"], "channel": "home",
+                    "messages": [{"to": "@priya", "text": "Hi"}]})
+        self.assertIn("nothing for #home", self.slack("tell @priya and home hi"))
+        self.slack("yes")
+        self.assertEqual(self.posts(), [])
+
+    def test_editing_a_scheduled_line_keeps_its_time_in_the_label(self):
+        self.model({"kind": "messages", "people": [], "channel": "home", "send_at": "2026-11-24T09:15",
+                    "messages": [{"to": "#home", "text": "Old"}]})
+        before = self.slack("post old in home tomorrow 9:15")
+        self.assertIn("Old", before)
+        self.assertIn(before.split("Old")[0].splitlines()[-1] + "New", self.slack("edit 1 New"))
+
+    def test_the_command_line_the_agent_uses_has_no_way_to_send(self):
+        for command in ("slack", "meet"):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                cli.main([command, "send", "#home:", "hello"])
 
 
 class Meetings(Base):
