@@ -1874,7 +1874,6 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
         # callback)`` so a stale run can't clear a fresher run's callback.
         self._post_delivery_callbacks: dict[str, Any] = {}
         self._expected_cancelled_tasks: set[asyncio.Task] = set()
-        self._cancel_after_answer: set[asyncio.Task] = set()  # /stop: cancel once the finished answer is sent
         self._busy_session_handler: Optional[Callable[[MessageEvent, str], Awaitable[bool]]] = None
         # Owning multiplex profile (None on primary); see _session_key_profile.
         self._owner_profile: Optional[str] = None
@@ -3823,24 +3822,18 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
         if hasattr(task, "add_done_callback"):
             task.add_done_callback(self._background_tasks.discard)
             task.add_done_callback(self._expected_cancelled_tasks.discard)
-            task.add_done_callback(self._cancel_after_answer.discard)
         return True
 
-    _ANSWER_SEND_TIMEOUT_SECONDS = 15.0
-
     async def cancel_session_processing(self, session_key: str, *, release_guard: bool = True,
-                                        discard_pending: bool = True, after_answer: bool = False) -> None:
+                                        discard_pending: bool = True) -> None:
         """Cancel in-flight processing for one session. ``release_guard=False`` keeps the guard so
         reset-like commands finish atomically; the await is bounded (5s) so a wedged finally can't
-        stall. ``after_answer``: the turn's answer is finished, so it is sent first (bounded too)."""
+        stall."""
         self._requeue_counts.pop(session_key, None)
         task = self._session_tasks.pop(session_key, None)
         if task is not None and not task.done():
             logger.debug("[%s] Cancelling active processing for session %s", self.name, session_key)
             self._expected_cancelled_tasks.add(task)
-            if after_answer:
-                self._cancel_after_answer.add(task)
-                await asyncio.wait({task}, timeout=self._ANSWER_SEND_TIMEOUT_SECONDS)
             task.cancel()
             try:
                 await asyncio.wait_for(asyncio.shield(task), timeout=5.0)
@@ -4346,7 +4339,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
             if result is not None:
                 delivery_attempted = True
                 delivery_succeeded = delivery_succeeded or bool(getattr(result, "success", False))
-        from gateway.platforms.base_session_command import guard_under_commands  # the guard it was scheduled under
+        from gateway.platforms.base_session_command import answer_sent, guard_under_commands
         interrupt_event = guard_under_commands(self._active_sessions.get(session_key)) or asyncio.Event()
         self._active_sessions.setdefault(session_key, interrupt_event)  # an in-flight command keeps its own
         _thread_metadata = _thread_metadata_for_event(event)
@@ -4404,8 +4397,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
                 # already idle and the user can read the answer. Reuse the existing
                 # _typing_paused mechanism: _keep_typing skips paused chats each tick and
                 # _stop_typing_refresh's finally discards it, so it cannot leak into the next
-                # turn. No new await on the delivery path (a fire-and-forget stop task was
-                # measured to have no effect).
+                # turn. No new await on the delivery path.
                 if text_content or extracted.images or extracted.media_files or extracted.local_files \
                         or _tts_paths or _tts_caption_delivered:
                     self.pause_typing_for_chat(event.source.chat_id)
@@ -4417,10 +4409,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
                     event, extracted, _final_thread_metadata,
                     anything_sent=delivery_attempted or _tts_caption_delivered,
                     record_delivery=_record_delivery)
-            if callable(leave_window := getattr(self.gateway_runner, "_leave_answer_window", None)):
-                leave_window(session_key)  # sent: a /stop from here on is about the next message
-            if asyncio.current_task() in self._cancel_after_answer:
-                raise asyncio.CancelledError  # the /stop that let this answer out ends the turn here
+            answer_sent(self, session_key)  # a /stop that waited for it ends the turn here
             await self._release_turn_marker(event)
             processing_ok = delivery_succeeded if delivery_attempted else not bool(response)
             # Clean up the per-turn streaming-TTS flag.
@@ -4448,8 +4437,7 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
             expected = asyncio.current_task() in self._expected_cancelled_tasks
             await self._run_processing_hook(
                 "on_processing_complete", event,
-                ProcessingOutcome.SUCCESS if delivery_succeeded
-                else ProcessingOutcome.CANCELLED if expected else ProcessingOutcome.FAILURE)
+                ProcessingOutcome.SUCCESS if delivery_succeeded else ProcessingOutcome.CANCELLED if expected else ProcessingOutcome.FAILURE)
             raise
         except BaseException as e:
             await self._run_processing_hook("on_processing_complete", event, ProcessingOutcome.FAILURE)

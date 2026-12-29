@@ -13,6 +13,7 @@ import pytest
 
 from agent.auxiliary_stream_watchdog import ChatStreamWatchdog
 from agent.gemini_native_adapter import GeminiAPIError, GeminiNativeClient
+from tests.waiting import wait_until
 
 _HEAD = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n"
 
@@ -97,10 +98,7 @@ def test_abort_leaves_another_request_on_the_same_pool_alone(monkeypatch, silent
     threads = [threading.Thread(target=read, args=item) for item in (("cut", cut), ("other", other))]
     for thread in threads:
         thread.start()
-    deadline = time.monotonic() + 5
-    while len(silent_server.connections) < 2 and time.monotonic() < deadline:
-        time.sleep(0.01)
-    time.sleep(0.2)
+    wait_until(lambda: len(silent_server.requests) == 2, timeout=5)
     cut.abort_read()
     for thread in threads:
         thread.join(10)

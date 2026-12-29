@@ -102,7 +102,7 @@ async def test_only_stop_after_the_answer_lets_it_out(monkeypatch, command, fini
     task = await _send_command_until_ack(adapter, message, command)
     release.set()
     await asyncio.wait_for(task, 20)
-    await asyncio.sleep(0.1)
+    await async_wait_until(lambda: not adapter._session_tasks, timeout=10)
     assert len(_answers(adapter)) == delivered
     assert bool(agent.interrupts) is not bool(delivered)
 
@@ -123,6 +123,37 @@ async def test_stop_while_the_answer_is_being_sent_does_not_cut_it(monkeypatch):
     # Once sent, the window is closed (a /stop now is about the next message) and the chat is free again.
     assert not runner._answer_ready(adapter._event_session_key(message("again")))
     await adapter.handle_message(message("again"))
+    await async_wait_until(lambda: len(_answers(adapter)) == 2, timeout=10)
+
+
+@pytest.mark.asyncio
+async def test_a_send_that_never_ends_is_cancelled_after_the_wait(monkeypatch):
+    async def turn(runner, key, generation):
+        runner._mark_answer_ready(key, generation)
+
+    _runner, adapter, _agent, message = _setup(monkeypatch, turn)
+    monkeypatch.setattr("gateway.platforms.base_session_command._ANSWER_SEND_TIMEOUT_SECONDS", 0.05)
+    adapter.release_send.clear()
+    await adapter.handle_message(message("hello"))
+    await asyncio.wait_for(adapter.sending.wait(), 10)
+    await asyncio.wait_for(adapter.handle_message(message("/stop")), 10)
+    assert not _answers(adapter) and not adapter._session_tasks and not adapter._active_sessions
+
+
+@pytest.mark.asyncio
+async def test_a_message_sent_while_stop_waits_for_the_answer_still_runs(monkeypatch):
+    async def turn(runner, key, generation):
+        runner._mark_answer_ready(key, generation)
+
+    _runner, adapter, _agent, message = _setup(monkeypatch, turn)
+    adapter.release_send.clear()
+    await adapter.handle_message(message("hello"))
+    await asyncio.wait_for(adapter.sending.wait(), 10)
+    task = await _send_command_until_ack(adapter, message, "/stop")
+    await async_wait_until(lambda: not adapter._session_tasks, timeout=10)  # the wait has begun
+    await adapter.handle_message(message("next"))
+    adapter.release_send.set()
+    await asyncio.wait_for(task, 20)
     await async_wait_until(lambda: len(_answers(adapter)) == 2, timeout=10)
 
 

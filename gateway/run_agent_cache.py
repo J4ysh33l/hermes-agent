@@ -499,6 +499,16 @@ class GatewayAgentCacheMixin:
         state.persistent.answer_ready_at = 0.0
         return state.persistent.answer_stopped
 
+    def _stopped_before_follow_up(self, session_key: str, adapter: Any, pending_event: Any) -> bool:
+        """True when /stop came while the first answer was delivered: the queued follow-up is dropped,
+        but an internal wake goes back to the pending slot, as /stop keeps parked ones."""
+        if not self._leave_answer_window(session_key):
+            return False
+        logger.info("Dropping the queued follow-up of %s: /stop came while its answer was delivered", session_key)
+        if getattr(pending_event, "internal", False) and adapter is not None:
+            adapter._pending_messages.setdefault(session_key, pending_event)
+        return True
+
     def _invalidate_session_run_generation(self, session_key: str, *, reason: str = "") -> int:
         """Invalidate any in-flight run token for ``session_key``.
 
