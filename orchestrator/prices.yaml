@@ -1,4 +1,4 @@
-# Model prices and free-tier limits used by /usage. No model is called to read this.
+# Model prices and free-tier limits used by /tokens. No model is called to read this.
 # USD per 1M tokens on the PAID tier (what you would pay if you left the free tier).
 # null = not known yet: the report lists the model without a cost instead of guessing.
 # Sources checked 2026-11-22: Google's Gemini 3.1 Flash-Lite launch post (standard paid tier).
@@ -15,7 +15,7 @@ models:
   claude-sonnet-5-5: {input: 2.00, output: 10.00, cached_input: 0.10}   # Anthropic list price, 2026-11-25 (the research searcher); web searches are billed per search on top
   claude-haiku-5-5: {input: 0.10, output: 0.50}   # Anthropic list price for prompts up to 100K tokens, 2026-11-25
 
-# Suggestion thresholds for the /usage report.
+# Suggestion thresholds for the /tokens report.
 thresholds:
   free_rpd_warn_pct: 70        # warn when a model's busiest day used this share of its free requests
   avg_input_warn_tokens: 8000  # a step whose average prompt is larger than this should be trimmed

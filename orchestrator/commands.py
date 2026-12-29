@@ -11,8 +11,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from orchestrator.myday.game import with_badge
-
 HELP_WORDS = frozenset({"help", "-help", "--help", "-h", "?"})
 
 
@@ -178,7 +176,7 @@ def _myday_help(name: str) -> str:
 def table() -> tuple[ChatCommand, ...]:
     return (
         ChatCommand("brief", "Morning brief: full list, topics, watchlist, mutes", _brief_help(), _brief),
-        ChatCommand("usage", "Tokens used per workflow and model, paid-tier cost, what to trim", _usage_help(),
+        ChatCommand("tokens", "Tokens used per workflow and model, paid-tier cost, what to trim", _usage_help(),
                     _usage),
         ChatCommand("slack", "Send Slack messages as you: send, schedule, draft, approve", _outreach_help("slack"),
                     _slack),
@@ -201,7 +199,7 @@ def table() -> tuple[ChatCommand, ...]:
                     _edit_help(), _edit),
         ChatCommand("backtest", "Test a trading idea: AI asks, researches, codes; our engine runs it on NSE data",
                     _backtest_help(), _backtest),
-        ChatCommand("resume", "Bring back an approval that expired without your yes", _resume_help(), _resume),
+        ChatCommand("restore", "Bring back an approval that expired without your yes", _resume_help(), _resume),
         ChatCommand("goals", "Work and personal goals, milestones, Sunday review", _myday_help("goals"),
                     _myday("goals")),
     )
@@ -224,4 +222,4 @@ def dispatch(name: str, raw_args: str) -> str:
     first = (raw_args or "").strip().split(" ", 1)[0].lower()
     if not first or first in HELP_WORDS:
         return command.help_text
-    return with_badge(command.run(raw_args))
+    return command.run(raw_args)

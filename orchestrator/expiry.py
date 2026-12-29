@@ -3,7 +3,7 @@
 A workflow keeps a waiting plan in a file (``pending.json``, ``pending-slack.json`` …). When it expires
 unapproved, ``expire`` renames it to ``<name>.expired.json`` instead of deleting it; ``clear`` removes
 that marker when you make the plan again or say ``no``; ``resume`` puts it back to wait for your yes
-with a fresh clock (``/resume``). ``orchestrator/recap`` reads both.
+with a fresh clock (``/restore``). ``orchestrator/recap`` reads both.
 """
 
 from __future__ import annotations

@@ -17,7 +17,7 @@ not upstream Hermes code and never touches Hermes' core.
   step, provider, model, input/output/cached/thinking tokens, ok, duration). Workflows call models
   only through `llm.py`, which logs from the counts the model returns (no extra call);
   `tests/test_rules.py` fails if any other file calls a model endpoint. Hermes' own agent turns and
-  side calls are logged by the plugin's hooks. `/usage [today|week|month]` reports the split,
+  side calls are logged by the plugin's hooks. `/tokens [today|week|month]` reports the split,
   free-tier headroom, paid-tier cost (`prices.yaml`) and what to trim, with no model call.
 - **Every Telegram command answers `help`, `-help`, `--help`, `-h` and `?`** with its own usage,
   and is listed by `/menu` (Hermes keeps `/help` for its own commands). Add a command by adding a
@@ -34,13 +34,13 @@ not upstream Hermes code and never touches Hermes' core.
 | `scripts/` | Stage 1 control scripts (pause switch, status, ticket queue, Telegram control bot, usage tier, dashboard, change gate, big-file trim, output cap) and `media/`. See `scripts/README.md`. |
 | `scripts/hermes_config_snippet.yaml` | Tested Hermes config additions: no-LLM quick commands, context budget, aux-model pinning. |
 | `checks/secretscan.py` | Standard-library secret scanner (tokens, keys, credential file names). `secretscan: allow` on a line skips it. |
-| `llm.py`, `usage.py`, `prices.yaml` | The one logged model client; the usage log and `/usage` report; prices and free limits. |
+| `llm.py`, `usage.py`, `prices.yaml` | The one logged model client; the usage log and `/tokens` report; prices and free limits. |
 | `voicenote.py` | Telegram voice notes → text with Gemini (Hindi in Latin script), used by Hermes as `stt.provider: gemini`. One call a note, nothing kept in memory. Setup commands are at the top of the file. |
 | `commands.py`, `plugin/` | The table of our Telegram commands and the one Hermes plugin that registers them plus `/menu`. |
 | `brief/` | The morning brief (first workflow). Setup, flow and Telegram commands: `brief/README.md`. |
 | `hr/` | Payslips from the monthly salary sheet, emailed from Outlook after `/hr payslip yes` (no model sees pay); interviews; the HR inbox; `/hr reply` (Gemini drafts with names and numbers hidden, or templates) and `/hr list`. `hr/README.md`. |
 | `notes/` | Smriti (`/notes`): asks after each Teams meeting you organised what to make; transcribes the recording with Gemini (Hindi in Latin script, paced, audio only), then summaries, task lists, PRDs or any document, by Gemini or by Claude through the handoff repo. |
-| `recap/` | The 20:00 deadline recap (`/recap now`): approvals waiting or expired unapproved (until redone or dropped; `/resume 2` brings one back after a safety check), HR mail with no reply, To Do tasks and bills due, calendar deadlines. No model. |
+| `recap/` | The 20:00 deadline recap (`/recap now`): approvals waiting or expired unapproved (until redone or dropped; `/restore 2` brings one back after a safety check), HR mail with no reply, To Do tasks and bills due, calendar deadlines. No model. |
 | `outreach/` | Slack messages sent as you and Outlook meetings (`/slack`, `/meet`), approved in Telegram. `outreach/README.md`. |
 | `watch/` | Watches (`/watch`): a script reads job-board feeds, RSS or a page's links and tells you only when something is added, with Gemini's note on what matters; Claude researches new pages through the handoff repo. `watch/README.md`. |
 | `studio/` | Video, audio, b-roll and images on the server (`/studio`). Now: voice with Kokoro (free, local) or Edge TTS (online), Hinglish put into Devanagari by Gemini first. `studio/README.md`. |

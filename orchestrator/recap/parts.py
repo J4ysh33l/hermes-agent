@@ -34,6 +34,7 @@ from orchestrator.outreach import settings as outreach_settings
 IST = ZoneInfo("Asia/Kolkata")  # interview slots are saved in IST
 SOON_DAYS = 3
 CALENDAR_DAYS = 7
+MAX_TITLES = 3  # meetings named in one approval line
 GRAPH = "https://graph.microsoft.com/v1.0"
 DEADLINE = re.compile(r"\b(deadline|due|last date|submission|submit|expir\w*|renewal|closes?|cut-?off)\b", re.IGNORECASE)
 
@@ -94,8 +95,8 @@ class Pending:
     command: str  # where to look while it waits
     cancel: str  # drops it, waiting or expired
     minutes: int
-    check: Check  # before /resume: what makes it unsafe to send now
-    show: tuple[str, str] | None  # the command (name, words) whose answer previews it after /resume
+    check: Check  # before /restore: what makes it unsafe to send now
+    show: tuple[str, str] | None  # the command (name, words) whose answer previews it after /restore
 
 
 def pending_files(home: Path) -> list[Pending]:
@@ -123,8 +124,18 @@ def pending_files(home: Path) -> list[Pending]:
 
 
 def listing_path(home: Path) -> Path:
-    """The expired plans the last recap numbered, for ``/resume <n>``."""
+    """The expired plans the last recap numbered, for ``/restore <n>``."""
     return home / "recap" / "listing.json"
+
+
+def _named(name: str, plan: dict) -> str:
+    """``Meetings (Weekly sync, Budget)``: the calendar events a plan would book; other plans keep their plain name."""
+    actions = [action for line in plan.get("lines", []) for action in line.get("actions", [])]
+    titles = list(dict.fromkeys(a["subject"] for a in actions if a.get("kind") == "event" and a.get("subject")))
+    if not titles:
+        return name
+    more = f" +{len(titles) - MAX_TITLES} more" if len(titles) > MAX_TITLES else ""
+    return f"{name} ({', '.join(titles[:MAX_TITLES])}{more})"
 
 
 def approvals(session: Session, home: Path) -> list[Line]:
@@ -133,15 +144,16 @@ def approvals(session: Session, home: Path) -> list[Line]:
         source = item.path if item.path.is_file() else expiry.marker(item.path)
         if not source.is_file():
             continue
-        created = json.loads(source.read_text(encoding="utf-8"))["created"]
-        ends = datetime.fromtimestamp(created + item.minutes * 60, session.tz)
+        saved = json.loads(source.read_text(encoding="utf-8"))
+        name = _named(item.name, saved)
+        ends = datetime.fromtimestamp(saved["created"] + item.minutes * 60, session.tz)
         if ends <= session.local_now:
             numbered.append(str(item.path))
             n = len(numbered)
-            lines.append(Line(ends.date(), f"⌛ {n}. {item.name}: expired {ends:%-d %b %H:%M} without your yes · "
-                                           f"/resume {n} to bring it back, or {item.cancel} to drop it", waiting=True))
+            lines.append(Line(ends.date(), f"⌛ {n}. {name}: expired {ends:%-d %b %H:%M} without your yes · "
+                                           f"/restore {n} to bring it back, or {item.cancel} to drop it", waiting=True))
         else:
-            lines.append(Line(ends.date(), f"✍️ {item.name}: waiting for your yes until {ends:%H:%M} · "
+            lines.append(Line(ends.date(), f"✍️ {name}: waiting for your yes until {ends:%H:%M} · "
                                            f"{item.command}", waiting=True))
     listing_path(home).parent.mkdir(parents=True, exist_ok=True)
     listing_path(home).write_text(json.dumps(numbered), encoding="utf-8")

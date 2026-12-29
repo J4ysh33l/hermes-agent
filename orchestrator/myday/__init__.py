@@ -1,7 +1,7 @@
 """My day: a gamified day planner in Telegram on Microsoft To Do. No model call anywhere.
 
 - ``settings``: myday.yaml → frozen Settings (times, points, To Do list names).
-- ``game``: points, levels and the streak in state.json; the badge under every Telegram message.
+- ``game``: points, levels and the streak in state.json.
 - ``todo``: Microsoft To Do through Graph (lists, tasks, steps), on the brief's Outlook login.
 - ``session``: settings, clock, state and To Do for one command or cron run.
 - ``dates``: due-date words read by script (today, fri, 25 nov, +3, someday).

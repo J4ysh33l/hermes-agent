@@ -70,7 +70,7 @@ class Recap(unittest.TestCase):
         self.assertLess(waiting, text.index("**Overdue**"))
         self.assertLess(text.index("**Overdue**"), text.index("**Coming up**"))
         self.assertIn("✍️ Payslip batch: waiting for your yes until 21:50 · /hr payslip show", text)
-        self.assertIn("⌛ 1. Slack messages: expired 23 Nov 15:30 without your yes · /resume 1 to bring it back, "
+        self.assertIn("⌛ 1. Slack messages: expired 23 Nov 15:30 without your yes · /restore 1 to bring it back, "
                       "or /slack no to drop it", text)
         self.assertIn("⌛ 2. Meetings: expired 21 Nov 15:30", text)
         self.assertLess(text.index("Legal notice"), text.index("Formal resignation"))  # urgent first
@@ -96,6 +96,15 @@ class Recap(unittest.TestCase):
         self.assertTrue(store.forget_expired("slack"))  # what /slack no does when nothing is live
         self.assertEqual(self.recap(at(25, 21)), "")
 
+    def test_a_meeting_plan_names_its_meetings_once_each_and_counts_the_rest(self):
+        titles = ["Weekly sync", "Weekly sync", "Budget", "Hiring", "Launch"]
+        lines = tuple(plan.Line(title, (plan.Action("event", subject=title),)) for title in titles)
+        store = plan.Store(self.home / "brief")
+        store.save(plan.Plan("meet", "Meetings", lines, MON_8PM - 60))
+        named = "Meetings (Weekly sync, Budget, Hiring +1 more): "
+        self.assertIn(f"✍️ {named}waiting for your yes", self.recap())
+        self.assertIn(f"⌛ 1. {named}expired", self.recap(MON_8PM + 3600))
+
     def test_resume_brings_an_expired_plan_back_unless_its_time_has_passed(self):
         store = plan.Store(self.home / "brief")
         dm = plan.Action("dm", text="hi", user_ids=("U1",))
@@ -106,7 +115,7 @@ class Recap(unittest.TestCase):
                              "end": "2026-11-23T17:30:00+05:30", "email": "a@x.com"}]}), encoding="utf-8")
         text = self.recap()
         self.assertIn("⌛ 1. Interview batch", text)
-        self.assertIn("⌛ 2. Slack messages: expired 23 Nov 10:30 without your yes · /resume 2", text)
+        self.assertIn("⌛ 2. Slack messages: expired 23 Nov 10:30 without your yes · /restore 2", text)
         now = time.time()  # from here on the real clock: the preview is the workflow's own /slack show
         with mock.patch.dict("os.environ", {"HERMES_HOME": str(self.home)}):
             refused = resume.handle("1", self.home, now)

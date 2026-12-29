@@ -468,22 +468,22 @@ class GoalsReview(Base):
         self.assertNotIn("goals review", card.tick(self.session(at(29, 21, 45))).text)
 
 
-class Badge(Base):
-    def test_badge_follows_replies_but_not_help(self):
-        self.assertEqual(game.badge(self.dir), "")
+class NoFooter(Base):
+    def test_a_reply_ends_without_points_or_level(self):
         self.fake.add("Task", date(2026, 11, 23))
         with mock.patch("orchestrator.myday.chat.Session", lambda d: self.session(at(23, 8))):
             reply = commands.dispatch("day", "now")
-        self.assertTrue(reply.endswith("🧊 0 · Lv 1 Starter · 0 pts"), reply)
-        self.assertEqual(commands.dispatch("day", "help"), chat.DAY_HELP)
+        self.assertIn("Task", reply)
+        self.assertNotIn("Lv 1", reply)
 
-    def test_plugin_adds_the_badge_to_telegram_replies_only(self):
+    def test_the_plugin_never_rewrites_a_hermes_reply(self):
         sys.path.insert(0, str(ROOT / "orchestrator"))
         import plugin
 
-        game.State.load(self.dir).save()
-        self.assertTrue(plugin.on_llm_output(response_text="Hi", platform="telegram").endswith("🧊 0 · Lv 1 Starter · 0 pts"))
-        self.assertIsNone(plugin.on_llm_output(response_text="Hi", platform="cli"))
+        ctx = mock.Mock()
+        plugin.register(ctx)
+        hooks = [call.args[0] for call in ctx.register_hook.call_args_list]
+        self.assertNotIn("transform_llm_output", hooks)
 
 
 if __name__ == "__main__":

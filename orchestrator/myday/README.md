@@ -14,7 +14,6 @@ animations. **No model call anywhere**: every command is read by script.
 | Sunday 21:30 | Weekly goals review: every goal with its milestones and progress |
 | Last task done | 🎉 animation: a gold ring closes, the flame ignites with a glow, confetti bursts, the streak counts up under an "ALL CLEAR" pill |
 | A day closes with tasks open | 🧊 animation at the next morning card: frost creeps in, the flame turns blue and dies into smoke and embers, the number cracks and falls, a calm 0 rises |
-| Every reply on Telegram | A badge: `🔥 5 · Lv 3 Doer · 340 pts` |
 
 Commands (each answers `help`): `/day`, `/bills`, `/goals`. Examples:
 
@@ -81,6 +80,6 @@ Try it on the host without Telegram: `python -m orchestrator.myday morning`, `�
 Against a fake To Do, calendar and Telegram (`tests/test_myday.py`): streak growth and reset,
 To Do app completions, snooze, bill cycles across months and month ends, reminders once each, goals
 and the Sunday review, bills read from Gmail mails (one bill mailed twice added once, ₹0 skipped,
-each mail read once, Gmail asked once a day, a To Do failure retried), the badge on replies and not on help, a calendar failure.
+each mail read once, Gmail asked once a day, a To Do failure retried), a calendar failure.
 Run against real To Do (`/day now`) and, read-only, against real Gmail statements (the parser).
 **Not yet run** against real Telegram or inside a running Hermes gateway.
