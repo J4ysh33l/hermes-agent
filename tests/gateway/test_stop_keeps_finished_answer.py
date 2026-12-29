@@ -56,6 +56,7 @@ def _setup(monkeypatch, turn):
     adapter = _Adapter()
     runner = GatewayRunner(config=GatewayConfig(platforms={Platform.TELEGRAM: PlatformConfig(enabled=True, token="x")}))
     runner.adapters = {Platform.TELEGRAM: adapter}
+    adapter.gateway_runner = runner  # as the gateway does when it creates an adapter
     runner._wire_adapter_handlers(adapter)
     monkeypatch.setattr(
         runner, "_read_user_config", lambda: {"approvals": {"destructive_slash_confirm": False}}, raising=False)
@@ -111,7 +112,7 @@ async def test_stop_while_the_answer_is_being_sent_does_not_cut_it(monkeypatch):
     async def turn(runner, key, generation):
         runner._mark_answer_ready(key, generation)
 
-    _runner, adapter, _agent, message = _setup(monkeypatch, turn)
+    runner, adapter, _agent, message = _setup(monkeypatch, turn)
     adapter.release_send.clear()
     await adapter.handle_message(message("hello"))
     await asyncio.wait_for(adapter.sending.wait(), 10)
@@ -119,7 +120,8 @@ async def test_stop_while_the_answer_is_being_sent_does_not_cut_it(monkeypatch):
     adapter.release_send.set()
     await asyncio.wait_for(task, 20)
     assert len(_answers(adapter)) == 1
-    # The chat is free again: the next message runs.
+    # Once sent, the window is closed (a /stop now is about the next message) and the chat is free again.
+    assert not runner._answer_ready(adapter._event_session_key(message("again")))
     await adapter.handle_message(message("again"))
     await async_wait_until(lambda: len(_answers(adapter)) == 2, timeout=10)
 

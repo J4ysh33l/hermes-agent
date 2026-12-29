@@ -4417,6 +4417,8 @@ class BasePlatformAdapter(_SessionModelSettingsMixin, ABC):
                     event, extracted, _final_thread_metadata,
                     anything_sent=delivery_attempted or _tts_caption_delivered,
                     record_delivery=_record_delivery)
+            if callable(leave_window := getattr(self.gateway_runner, "_leave_answer_window", None)):
+                leave_window(session_key)  # sent: a /stop from here on is about the next message
             if asyncio.current_task() in self._cancel_after_answer:
                 raise asyncio.CancelledError  # the /stop that let this answer out ends the turn here
             await self._release_turn_marker(event)
