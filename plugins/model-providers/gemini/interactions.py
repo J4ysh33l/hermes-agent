@@ -25,6 +25,7 @@ from typing import Any, Iterator, Optional
 from agent.gemini_native_adapter import (
     _FREE_TIER_GUIDANCE,
     _SKIP_SIGNATURE,
+    OPENING_USER_PLACEHOLDER,
     GeminiAPIError,
     _response_text,
     gemini_http_error,
@@ -226,6 +227,8 @@ def build_interactions_request(
     stop: Any = None, thinking_config: Any = None, response_format: Any = None,
 ) -> dict[str, Any]:
     steps, system_instruction = build_input_steps(messages)
+    if steps and steps[0]["type"] != "user_input":  # same rule as generateContent
+        steps.insert(0, {"type": "user_input", "content": [{"type": "text", "text": OPENING_USER_PLACEHOLDER}]})
     thinking = _normalize_thinking_config(thinking_config) or {}
     generation: dict[str, Any] = {}
     for key, value in (("temperature", temperature), ("top_p", top_p)):
