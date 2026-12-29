@@ -78,6 +78,9 @@ _STUDIO_KEY_ON_EXPRESS_GUIDANCE = (
 # the request alternation-valid while the user's message stays a turn of its own
 # (mirrors gemini-cli's placeholder repair).
 _INTERRUPTED_RESPONSE_PLACEHOLDER = "[The previous response was interrupted before it completed.]"
+# Opening user turn for a history that starts with the model: compaction can keep a tool round ahead of the
+# user row carrying the summary, and Gemini rejects a function call that no user turn precedes (HTTP 400).
+OPENING_USER_PLACEHOLDER = "[Earlier messages were removed. The conversation continues below.]"
 # Cross-provider tool_calls (e.g. fallback from xAI/Anthropic) carry no Gemini thoughtSignature;
 # without this sentinel Gemini 3 thinking models reject replayed history with 400 INVALID_ARGUMENT.
 _SKIP_SIGNATURE = "skip_thought_signature_validator"
@@ -569,6 +572,8 @@ def build_gemini_request(
     # Gemini 3+ both requires tool-call ids and accepts multimodal functionResponse parts.
     is_gemini3 = gemini_requires_tool_call_ids(model)
     contents, system_instruction = _build_gemini_contents(messages, include_tool_call_ids=is_gemini3, is_gemini3=is_gemini3)
+    if contents and contents[0]["role"] != "user":
+        contents.insert(0, {"role": "user", "parts": [{"text": OPENING_USER_PLACEHOLDER}]})
     gemini_tools = _translate_tools_to_gemini(tools, json_schema=tools_as_json_schema)
     tool_config = _translate_tool_choice_to_gemini(tool_choice)
     optional = (("systemInstruction", system_instruction), ("tools", gemini_tools), ("toolConfig", tool_config))
@@ -1017,7 +1022,7 @@ class GeminiNativeClient:
                         raise self._http_error(response, read_streaming_error_body(response))
                     for event in _iter_sse_events(response):
                         hops_done = len(hop_usage)
-                        event, token = split_stream_continuation(event, hop_usage)
+                        event, token = split_stream_continuation(event, hop_usage)  # secretscan: allow -- a function call
                         if token and len(hop_usage) > hops_done and len(hop_usage) >= max_hops:
                             # Hop ceiling: end the turn as truncated, usage summed over every hop.
                             cand = {**event["candidates"][0], "finishReason": "MAX_TOKENS"}
