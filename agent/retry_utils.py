@@ -78,6 +78,11 @@ _RETRY_AFTER_SECONDS_RE = re.compile(r"retry\s+(?:after\s+)?(\d+(?:\.\d+)?)\s*(?
 # The plan usage-limit body field as it appears once stringified: ``'resets_in_seconds': 30995``.
 _RESETS_IN_SECONDS_FIELD_RE = re.compile(r"resets_in_seconds\W{1,4}(\d+(?:\.\d+)?)", re.IGNORECASE)
 
+# Gemini's "Please retry in 2h37m37.5s" / "retry in 12.5s".
+_RETRY_IN_RE = re.compile(
+    r"retry\s+in\s+(?=\d)(?:(\d+)h)?\s*(?:(\d+)m(?!s))?\s*(?:(\d+(?:\.\d+)?)s\b)?", re.IGNORECASE)
+_DAILY_LIMIT_RE = re.compile(r"per[ _-]?day", re.IGNORECASE)
+
 
 def _quota_reset_seconds(m: re.Match[str]) -> float:
     value = float(m.group(1))
@@ -85,7 +90,7 @@ def _quota_reset_seconds(m: re.Match[str]) -> float:
 
 
 def _resets_in_seconds(m: re.Match[str]) -> Optional[float]:
-    if not any(m.groups()):  # "resets in" with no unit-bearing number: not this grammar
+    if not any(m.groups()):  # no unit-bearing number: not this grammar
         return None
     return float(m.group(1) or 0) * 3600 + float(m.group(2) or 0) * 60 + float(m.group(3) or 0)
 
@@ -96,6 +101,7 @@ def _resets_in_seconds(m: re.Match[str]) -> Optional[float]:
 RETRY_DELAY_PATTERNS = (
     (_QUOTA_RESET_DELAY_RE, _quota_reset_seconds),
     (_RETRY_AFTER_SECONDS_RE, lambda m: float(m.group(1))),
+    (_RETRY_IN_RE, _resets_in_seconds),
     (_RESETS_IN_SECONDS_FIELD_RE, lambda m: float(m.group(1))),
     (_RESETS_IN_RE, _resets_in_seconds),
 )
@@ -138,6 +144,18 @@ def _error_text(error: Any) -> str:
     """Best-effort flattened provider error text for retry classification."""
     parts = [error, getattr(error, "message", None), getattr(error, "body", None), getattr(error, "response", None)]
     return " ".join(str(part) for part in parts if part is not None).lower()
+
+
+def daily_limit_reset_seconds(error: Any) -> Optional[float]:
+    """Seconds until a used-up per-day quota reopens, or None when ``error`` is not a daily limit
+    or its wait is short enough to sit through (Gemini words per-minute throttles alike)."""
+    text = _error_text(error)
+    if getattr(error, "status_code", None) != 429 or not _DAILY_LIMIT_RE.search(text):
+        return None
+    wait = provider_retry_after_seconds(error)
+    if wait is None:
+        wait = reset_delay_from_message(text)
+    return wait if wait is not None and wait > LIVE_RETRY_WAIT_CAP_S else None
 
 
 def is_zai_coding_overload_error(*, base_url: str | None, model: str | None, error: Any) -> bool:
