@@ -17,6 +17,7 @@ from typing import Any, Dict, Optional
 
 from agent.api_error_summary import is_provider_stream_parse_error
 from agent.error_classifier import RETRYABLE_CLIENT_REASONS, FailoverReason, classify_api_error
+from agent.retry_utils import daily_limit_reset_seconds
 from agent.route_verdicts import route_visit
 from agent.turn_overflow import recover_from_overflow
 from agent.turn_recovery import (
@@ -377,6 +378,10 @@ def settle_unrecovered_error(
     if is_rate_limited and retry_count < max_retries and free_tier_cooldown_ends_turn(agent, api_error, _base):
         logger.info("%sFree-tier cooldown outlasts the attended wait — ending retries after attempt %s",
                     agent.log_prefix, retry_count)
+        retry_count = max_retries
+    # A used-up daily quota stays shut for hours, attended or not: no retry can succeed.
+    if is_rate_limited and retry_count < max_retries and daily_limit_reset_seconds(api_error) is not None:
+        logger.info("%sDaily limit reached — ending retries after attempt %s", agent.log_prefix, retry_count)
         retry_count = max_retries
     if retry_count >= max_retries:
         # Before fallback, rebuild the primary client once per API call block for
