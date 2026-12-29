@@ -1165,8 +1165,6 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
                 result["final_response"], result.get("messages", []), history_offset=len(agent_history),
             )
         ctx.result_holder[0] = result
-        if stream_consumer is None:
-            return
         # Pass final_response as the authoritative finalize payload: it includes post-stream
         # augmentation (verifier footer, explainer) the accumulator never saw. Adopt ONLY a genuinely
         # completed final: interrupt paths return {interrupted: True, completed: False} with a
@@ -1180,6 +1178,9 @@ class TurnRunner(GatewayTurnProgressMixin, GatewaySessionAgentMixin):
             fr = result.get("final_response")
             if isinstance(fr, str) and fr.strip() and fr != "(empty)":
                 _final_for_stream = fr
+                self._runner._mark_answer_ready(ctx.session_key, ctx.run_generation)
+        if stream_consumer is None:
+            return
         if _final_for_stream is None:
             stream_consumer.finish()
             return

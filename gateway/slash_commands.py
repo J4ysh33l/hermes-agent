@@ -438,12 +438,15 @@ class GatewaySlashCommandsMixin(
         source = event.source
         session_entry = await self.async_session_store.get_or_create_session(source)
         session_key = session_entry.session_key
-        await self._hm_stop_owner_turn(session_key)  # also between turns, before the next claim (N53)
+        await self._hm_stop_owner_turn(session_key, spare_answer=True)  # also between turns, before the next claim (N53)
+        if self._answer_ready(session_key):  # its slot is free already, the reply is on its way out
+            event.accept_interrupt(answered=True)
 
         async def _stop(key: str, invalidation_reason: str) -> None:
-            await self._interrupt_and_clear_session(
-                key, source, interrupt_reason=_INTERRUPT_REASON_STOP,
-                invalidation_reason=invalidation_reason)
+            if await self._interrupt_and_clear_session(
+                    key, source, interrupt_reason=_INTERRUPT_REASON_STOP,
+                    invalidation_reason=invalidation_reason) is True and key == session_key:
+                event.accept_interrupt(answered=True)
         # A turn the app started while the chat was elsewhere still runs on its own key (/resume).
         from gateway.session_detached import chat_running_key
         run_key = chat_running_key(self, session_key, session_entry)

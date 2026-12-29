@@ -94,6 +94,10 @@ class PersistentState:
     # Legacy runner-level pending text (flushed on shutdown); not the adapter-level one.
     pending_command_text: Optional[str] = None
     run_generation: int = 0  # monotonic; NEVER reset (stale-run detection depends on it)
+    # When the current run's final answer was complete (monotonic; 0.0 = not yet): a /stop from then on
+    # lets it reach the chat (``_answer_ready``). ``answer_stopped``: such a /stop came, start nothing more.
+    answer_ready_at: float = 0.0
+    answer_stopped: bool = False
     # Consecutive hygiene compression failures (the in-agent ladder is unreachable: hygiene builds
     # a FRESH AIAgent per run).  Reset on success; process-local, mirrored to the DB by run.py.
     # Monotonic run-generation counter (#28686). NEVER reset: clearing it would break stale-run detection.

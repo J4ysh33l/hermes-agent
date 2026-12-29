@@ -471,7 +471,33 @@ class GatewayAgentCacheMixin:
         persistent = self._session_state(session_key).persistent
         # Monotonic by design (#28686): incremented here, NEVER reset.
         persistent.run_generation = int(persistent.run_generation) + 1
+        persistent.answer_ready_at, persistent.answer_stopped = 0.0, False
         return persistent.run_generation
+
+    # A finished answer gets this long to reach the chat; past it /stop is the hard kill again, so a turn
+    # wedged after its answer can still be ended.
+    _ANSWER_DELIVERY_GRACE_SECONDS = 30.0
+
+    def _mark_answer_ready(self, session_key: str, generation: int | None) -> None:
+        """The run's final answer is complete (executor thread): only its delivery is left."""
+        if session_key and generation is not None and self._is_session_run_current(session_key, generation):
+            self._session_state(session_key).persistent.answer_ready_at = time.monotonic()
+
+    def _answer_ready(self, session_key: str) -> bool:
+        """The session's run has finished its answer and is still delivering it: /stop has nothing left
+        to interrupt and must not throw the answer away."""
+        state = self._peek_session_state(session_key)
+        ready_at = state.persistent.answer_ready_at if state is not None else 0.0
+        return bool(ready_at) and time.monotonic() - ready_at < self._ANSWER_DELIVERY_GRACE_SECONDS
+
+    def _leave_answer_window(self, session_key: str) -> bool:
+        """A queued follow-up is about to run after the delivered answer: a /stop from here on interrupts
+        it. True when a /stop already came, so the follow-up must not start."""
+        state = self._peek_session_state(session_key)
+        if state is None:
+            return False
+        state.persistent.answer_ready_at = 0.0
+        return state.persistent.answer_stopped
 
     def _invalidate_session_run_generation(self, session_key: str, *, reason: str = "") -> int:
         """Invalidate any in-flight run token for ``session_key``.
@@ -545,15 +571,19 @@ class GatewayAgentCacheMixin:
     async def _interrupt_and_clear_session(
         self, session_key: str, source: SessionSource, *, interrupt_reason: str,
         invalidation_reason: str, release_running_state: bool = True,
-    ) -> None:
-        """Interrupt the current run and clear queued session state consistently."""
+    ) -> bool:
+        """Interrupt the current run and clear queued session state consistently. True when a /stop found
+        the answer already finished: the run is left alone to deliver it, only what is queued is dropped."""
         if not session_key:
-            return
+            return False
         state = self._peek_session_state(session_key)
         running_agent = state.turn.agent if state else None
         from gateway.run_plugin_injection import person_input_joined_turn
         person_input_joined_turn(self, session_key)  # /stop, /new: a plugin turn's wait ends at once
-        _generation_at_interrupt = self._interrupt_running_turn(
+        answered = invalidation_reason.startswith("stop_command") and self._answer_ready(session_key)
+        if answered:
+            state.persistent.answer_stopped = True
+        _generation_at_interrupt = None if answered else self._interrupt_running_turn(
             session_key, interrupt_reason=interrupt_reason, invalidation_reason=invalidation_reason,
         )
         from gateway.run import _AGENT_PENDING_SENTINEL
@@ -568,7 +598,7 @@ class GatewayAgentCacheMixin:
         interrupt_for_session(
             session_key=session_key, reason=invalidation_reason,
             parent_session_id=str(getattr(running_agent, "session_id", "") or ""))
-        if running_agent and running_agent is not _AGENT_PENDING_SENTINEL:
+        if not answered and running_agent and running_agent is not _AGENT_PENDING_SENTINEL:
             # Plugins holding a per-turn external resource (an outbound RPC blocked on a tool result
             # the loop will never consume) learn the turn is gone. Fires for /stop and the /new
             # running-agent fast path; the pending-sentinel /stop has no in-flight work, so it stays
@@ -587,7 +617,7 @@ class GatewayAgentCacheMixin:
                 logger.debug("agent_loop_stopped hook dispatch failed", exc_info=True)
         adapter = self._delivery_adapter_for(source)
         interrupt_session_activity = getattr(type(adapter), "interrupt_session_activity", None)
-        if adapter and callable(interrupt_session_activity):
+        if not answered and adapter and callable(interrupt_session_activity):
             metadata = self._thread_metadata_for_source(source)
             if _accepts_keyword(interrupt_session_activity, "metadata"):
                 await adapter.interrupt_session_activity(session_key, source.chat_id, metadata=metadata)
@@ -613,10 +643,11 @@ class GatewayAgentCacheMixin:
                 adapter._pending_messages[session_key] = wake
         if state is not None:
             state.persistent.pending_command_text = None
-        if release_running_state:
+        if release_running_state and not answered:
             # Guarded release: a message that arrived during the awaits above may already run as
             # the successor generation — the displaced /stop tail must not wipe its slot.
             self._drop_turn_slot(session_key, run_generation=_generation_at_interrupt)
+        return answered
 
     async def _refresh_agent_cache_message_count(self, session_key: str, session_id: Optional[str]) -> None:
         """Re-baseline a cached agent's stored message_count after THIS turn — the coherence guard

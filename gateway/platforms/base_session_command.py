@@ -47,7 +47,9 @@ async def dispatch_active_session_command(adapter, event, session_key: str, cmd:
         await adapter._dispatch_inline_reply(event, log_cmd=cmd)
         if adapter._authorization_check is None or getattr(event, "_interrupt_accepted", False) is True:
             adapter._discard_text_debounce(session_key)  # adapter-held media too (Telegram, #81370)
-            await adapter.cancel_session_processing(session_key, release_guard=False, discard_pending=False)
+            await adapter.cancel_session_processing(
+                session_key, release_guard=False, discard_pending=False,
+                after_answer=cmd == "stop" and getattr(event, "_interrupt_after_answer", False) is True)
             cancelled = True
     finally:
         _in_flight.discard(command_guard)

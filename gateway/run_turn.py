@@ -1676,6 +1676,11 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             # registration after it would never run and the bubbles stayed up.
             register_bubble_cleanup(response, turn_ctx)
             await self._run_agent_deliver_first_response(turn_ctx, adapter, response, result, stream_task)
+            if self._leave_answer_window(session_key):
+                logger.info("Dropping the queued follow-up of %s: /stop came while its answer was delivered", session_key)
+                if getattr(pending_event, "internal", False) and adapter is not None:
+                    adapter._pending_messages.setdefault(session_key, pending_event)  # /stop keeps parked wakes
+                return result
 
         updated_history = result.get("messages", history)
         next_source, next_message, next_session_key = source, pending, session_key
