@@ -1,4 +1,4 @@
-"""Token log for every model call any workflow makes, and the /usage report. Never calls a model.
+"""Token log for every model call any workflow makes, and the /tokens report. Never calls a model.
 
 One JSON line per call in ``$HERMES_HOME/usage/calls.jsonl``:
   {"ts": "...+05:30", "workflow": "brief", "step": "rank", "provider": "gemini",
@@ -33,13 +33,13 @@ PERIODS = {"today": 1, "day": 1, "week": 7, "month": 30}
 # The studio job (or other unit of work) the current calls belong to; logged as "job" when set.
 JOB: contextvars.ContextVar[str] = contextvars.ContextVar("hermes_usage_job", default="")
 
-USAGE_HELP = """**/usage** — tokens used by every model call (no command here uses the AI model)
-/usage — today
-/usage week — last 7 days
-/usage month — last 30 days
+USAGE_HELP = """**/tokens** — tokens used by every model call (no command here uses the AI model)
+/tokens — today
+/tokens week — last 7 days
+/tokens month — last 30 days
 Each shows: calls and input/output tokens per workflow and per model, the busiest day against
 the free-tier daily limit, what the same use would cost on the paid tier, and what to trim.
-/usage help (or -help) — this list · /menu — all your commands"""
+/tokens help (or -help) — this list · /menu — all your commands"""
 
 
 @dataclass(frozen=True)
@@ -161,7 +161,7 @@ def suggestions(calls: list[Call], prices: dict) -> list[str]:
             tips.append(f"{name}: average prompt {_k(avg)} tokens. Filter more in scripts before the call.")
     failed = sum(not c.ok for c in calls)
     if calls and failed * 100 >= len(calls) * limits.get("failure_warn_pct", 10):
-        tips.append(f"{failed} of {len(calls)} calls failed. Run /usage again after checking the model IDs "
+        tips.append(f"{failed} of {len(calls)} calls failed. Run /tokens again after checking the model IDs "
                     "(python -m orchestrator.brief models).")
     return tips or ["Nothing to change: usage is well inside the free tier."]
 

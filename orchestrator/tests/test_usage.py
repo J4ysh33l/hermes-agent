@@ -1,4 +1,4 @@
-"""Token log and /usage report: one line per call (failed ones too), Hermes hooks, no model call."""
+"""Token log and /tokens report: one line per call (failed ones too), Hermes hooks, no model call."""
 
 import importlib.util
 import json
@@ -103,7 +103,7 @@ class Report(UsageCase):
 
     def test_empty_log_and_unknown_period(self):
         self.assertIn("No model calls logged.", usage.report("today", now=NOW))
-        self.assertIn("/usage week", usage.handle_chat_command("fortnight"))
+        self.assertIn("/tokens week", usage.handle_chat_command("fortnight"))
 
     def test_torn_line_is_skipped(self):
         self.write(0, "brief", "rank", "m", 10, 1)
@@ -154,7 +154,7 @@ class HermesHooks(UsageCase):
 
         self.plugin().register(Ctx())
         self.assertLessEqual({"post_api_request", "api_request_error", "post_auxiliary_call"}, set(hooks))
-        self.assertIn("usage", cmds)
+        self.assertIn("tokens", cmds)
 
 
 if __name__ == "__main__":

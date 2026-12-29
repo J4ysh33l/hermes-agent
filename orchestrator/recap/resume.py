@@ -1,4 +1,4 @@
-"""``/resume <n>``: bring back an approval that expired without your yes, numbered by the last recap.
+"""``/restore <n>``: bring back an approval that expired without your yes, numbered by the last recap.
 
 It waits for your yes again with a fresh clock, after a check that sending it now is still safe
 (an interview slot or a scheduled message whose time has passed, or a payslip PDF that is gone,
@@ -16,8 +16,8 @@ from orchestrator.brief.store import default_state_dir
 
 from .parts import listing_path, pending_files
 
-HELP = """**/resume** — bring back an approval that expired without your yes
-/resume 2 — number from the ⌛ lines of the last recap (/recap now). It waits for your yes again,
+HELP = """**/restore** — bring back an approval that expired without your yes
+/restore 2 — number from the ⌛ lines of the last recap (/recap now). It waits for your yes again,
 unless its time has passed (an interview slot, a scheduled message) or its files are gone; then make
 it again. /slack no, /meet no, /hr payslip no, /hr interview no, /hr reply no drop one instead. /menu — all your commands"""
 

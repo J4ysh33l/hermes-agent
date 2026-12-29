@@ -15,10 +15,6 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from orchestrator.brief.store import default_state_dir as brief_state_dir
-
-from .settings import load
-
 KEEP_DAYS = 21
 
 
@@ -172,23 +168,6 @@ class State:
             self.data[key] = {k: v for k, v in self.data[key].items() if k >= cutoff}
         self.data["awarded"] = {k: v for k, v in self.data["awarded"].items() if v >= cutoff}
         self.data["sent"] = {k: v for k, v in self.data["sent"].items() if k.rsplit(":", 1)[-1] >= cutoff}
-
-
-def badge(state_dir: Path | None = None) -> str:
-    """The line under every Telegram message: streak and level. Empty before My day is set up.
-    Reads two local files; never the network."""
-    state_dir = state_dir or brief_state_dir().parent / "myday"
-    if not (state_dir / "state.json").is_file():
-        return ""
-    state = State.load(state_dir)
-    level = level_for(state.points, load(state_dir).level_names)
-    flame = "🔥" if state.streak else "🧊"
-    return f"{flame} {state.streak} · Lv {level.number} {level.name} · {state.points} pts"
-
-
-def with_badge(text: str, state_dir: Path | None = None) -> str:
-    line = badge(state_dir)
-    return f"{text}\n\n{line}" if text and line else text
 
 
 @dataclass(frozen=True)

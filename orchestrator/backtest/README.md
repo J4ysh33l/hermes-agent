@@ -26,7 +26,7 @@ The data is free: Hugging Face's 1-minute options, NSE's bhavcopy, and Fyers' fr
   the same checks Hermes runs.
 - **Gemini takes the step** when the handoff is not set up, the routine refuses the fire, Claude doesn't answer
   in `claude_wait_minutes` (code: `code_wait_minutes`), or Claude's answer fails the checks. Its issue is closed.
-  Every Gemini call is logged (`/usage`); prompts stay under ~12k tokens for the free Gemma fallback.
+  Every Gemini call is logged (`/tokens`); prompts stay under ~12k tokens for the free Gemma fallback.
 - Where each step ran is kept on the job (`/backtest 3 show`).
 - Later: `/backtest 3 tweak <change>` (AI edits the code, runs again), `/backtest 3 rerun <start> <end>`
   (same code, other dates, no AI), `/backtest 3 combine 5` (the F&O job 3 beside swing job 5 on one capital:

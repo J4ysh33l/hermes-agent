@@ -171,7 +171,7 @@ thread, From `hr.mailbox`, only after `/hr reply yes`.
   `{for_role}` (" for the X role"), `{by_when}` (" by X", else " shortly"), `{for_when}`, `{arg}`.
 - **Sending:** Graph's reply action (Mail.Send, already granted), so the answer joins the thread.
   A sent reply clears the mail from the waiting list. A draft expires after `hr.preview_minutes`;
-  an expired one stays in the 20:00 recap until `/resume` or `/hr reply no`.
+  an expired one stays in the 20:00 recap until `/restore` or `/hr reply no`.
 
 ## When someone leaves
 

@@ -7,13 +7,14 @@
 
 The chain comes from ``Settings.models_for(people)``: Flash-Lite then Gemma for one or a few
 people, the longer Gemini chain for big batches. A rate limit, server error or unreadable answer moves to the next
-model.
+model; when all of them fail, the chain runs once more.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, time
@@ -27,6 +28,7 @@ from .errors import OutreachError
 from .people import Person
 from .settings import Settings
 
+CHAIN_ROUNDS = 2  # the first try, then one retry
 RequestKind = Literal["messages", "meetings", "allhands"]
 FACTS = ("Write as the sender, one message per person or channel, at most 90 words. Say exactly what was asked, "
          "with the same facts, dates and deadlines; invent nothing. No placeholders like [Name]. "
@@ -113,14 +115,14 @@ def _ask(http: Http, key: str, prompt: str, models: tuple[ModelChoice, ...], ste
          max_out: int, schema: dict[str, Any] | None = None) -> dict[str, Any]:
     if not key:
         raise OutreachError("GEMINI_API_KEY is not set in $HERMES_HOME/.env")
-    errors = []
-    for model in models:
+    for model in models * CHAIN_ROUNDS:
         try:
             return _json(llm.gemini(http, key, model.id, prompt, workflow="outreach", step=step,
                                     json_mode=model.json_mode, max_output_tokens=max_out, schema=schema))
         except (HttpError, ValueError) as exc:
-            errors.append(f"{model.id}: {str(exc)[:120]}")
-    raise OutreachError("No model could read that. " + "; ".join(errors))
+            print(f"outreach {step}: {model.id}: {str(exc)[:120]}", file=sys.stderr)
+    raise OutreachError("Gemini gave no usable answer, even on a second try. Nothing was sent; try again in a few minutes. "
+                        "If it keeps failing, the daily limit may be used up: see /tokens.")
 
 
 def _clock(value: Any) -> time | None:
