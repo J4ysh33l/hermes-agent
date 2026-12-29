@@ -12,6 +12,7 @@ import contextlib
 import json
 import logging
 import re
+import threading
 import time
 import uuid
 from types import SimpleNamespace
@@ -907,6 +908,73 @@ def gemini_http_error(
     )
 
 
+_STREAM_OWNER_EXT = "hermes_gemini_stream"  # request extension naming the stream a pooled request belongs to
+
+
+class GeminiStream:
+    """The chunk iterator of one streamed call. ``abort_read`` lets a watchdog thread end a silent read,
+    before or after the response headers: a plain generator gives it no socket, so the read would sit out
+    the whole request timeout (300s for a compaction summary)."""
+
+    def __init__(self, http_client: Any) -> None:
+        self._http = http_client
+        self._chunks: Iterator[_GeminiStreamChunk] = iter(())
+        self._lock = threading.Lock()
+        self.aborted = False
+
+    def over(self, chunks: Iterator[_GeminiStreamChunk]) -> GeminiStream:
+        self._chunks = chunks
+        return self
+
+    def __iter__(self) -> GeminiStream:
+        return self
+
+    def __next__(self) -> _GeminiStreamChunk:
+        return next(self._chunks)
+
+    def close(self) -> None:
+        self._chunks.close()
+
+    @contextlib.contextmanager
+    def open(self, url: str, *, body: dict[str, Any], headers: dict[str, str], timeout: Any) -> Iterator[httpx.Response]:
+        if isinstance(timeout, (int, float)):  # a bare number would also bound connecting, where there is no socket to cut
+            timeout = httpx.Timeout(timeout, connect=min(15.0, float(timeout)))
+        with self._http.stream("POST", url, json=body, headers=headers, timeout=timeout,
+                               extensions={_STREAM_OWNER_EXT: self, "trace": self._refuse_when_aborted}) as response:
+            # The connection goes back to the pool under the lock ``abort_read`` holds, so an abort never
+            # shuts down a socket that another request has acquired meanwhile.
+            release = response.stream.close
+
+            def fenced_release() -> None:
+                with self._lock:
+                    release()
+
+            response.stream.close = fenced_release
+            yield response
+
+    def _refuse_when_aborted(self, event: str, _info: Any) -> None:
+        """httpcore trace hook: an abort that came while this request had no socket yet ends it here."""
+        if self.aborted and event.endswith("receive_response_headers.started"):
+            raise httpx.ReadTimeout("stream aborted before its response")
+
+    def abort_read(self) -> None:
+        """Shut down this call's own socket (never another request's on the shared pool). The owner's
+        blocked read then fails and it closes the response itself."""
+        from agent.agent_runtime_helpers import (
+            _connection_candidates, _iter_httpx_pool_objects, _shutdown_socket, _socket_from_candidate)
+        with self._lock:
+            self.aborted = True
+            for pool in _iter_httpx_pool_objects(self._http):
+                for pooled in list(getattr(pool, "_requests", None) or []):
+                    extensions = getattr(getattr(pooled, "request", None), "extensions", None) or {}
+                    if extensions.get(_STREAM_OWNER_EXT) is not self:
+                        continue
+                    for candidate in _connection_candidates(getattr(pooled, "connection", None)):
+                        if (sock := _socket_from_candidate(candidate)) is not None:
+                            _shutdown_socket(sock)
+                            return
+
+
 class GeminiNativeClient:
     """Minimal OpenAI-SDK-compatible facade (``client.chat.completions.create(**kwargs)``) over Gemini's native REST API."""
 
@@ -986,7 +1054,8 @@ class GeminiNativeClient:
         model = bare_gemini_model_id(model)
         url = f"{self.base_url}/models/{model}:"
         if stream:
-            return self._stream_completion(model, f"{url}{self.STREAM_METHOD}?alt=sse", request, timeout)
+            opened = GeminiStream(self._http)
+            return opened.over(self._stream_completion(opened, model, f"{url}{self.STREAM_METHOD}?alt=sse", request, timeout))
         hops = [self._generate(url + self.GENERATE_METHOD, request, timeout)]
         max_hops = long_decode_hops(request["generationConfig"].get("maxOutputTokens")) + 1
         # Long decode: same request + token, never the partial output. Past the ceiling the last hop's
@@ -1006,7 +1075,9 @@ class GeminiNativeClient:
                 f"Invalid JSON from Gemini native API: {exc}", code="gemini_invalid_json", status_code=response.status_code, response=response,
             ) from exc
 
-    def _stream_completion(self, model: str, url: str, request: dict[str, Any], timeout: Any) -> Iterator[_GeminiStreamChunk]:
+    def _stream_completion(
+        self, opened: GeminiStream, model: str, url: str, request: dict[str, Any], timeout: Any,
+    ) -> Iterator[_GeminiStreamChunk]:
         tool_call_indices: dict[str, dict[str, Any]] = {}  # shared across hops: they form one model turn
         hop_usage: list[dict[str, Any]] = []
         max_hops = long_decode_hops(request["generationConfig"].get("maxOutputTokens")) + 1
@@ -1017,7 +1088,7 @@ class GeminiNativeClient:
         while True:
             try:
                 headers = {**self._headers(), "Accept": "text/event-stream"}
-                with self._http.stream("POST", url, json=body, headers=headers, timeout=timeout) as response:
+                with opened.open(url, body=body, headers=headers, timeout=timeout) as response:
                     if response.status_code != 200:
                         raise self._http_error(response, read_streaming_error_body(response))
                     for event in _iter_sse_events(response):
@@ -1032,7 +1103,7 @@ class GeminiNativeClient:
                             resume, sends = token, 0 if token else sends
                         yield from chunks
             except httpx.HTTPError as exc:
-                if not resume or sends >= _MAX_TOKEN_SENDS:  # nothing committed to resume from: retry from the start
+                if opened.aborted or not resume or sends >= _MAX_TOKEN_SENDS:  # nothing committed to resume from: retry from the start
                     raise GeminiAPIError(f"Gemini streaming request failed: {exc}", code="gemini_stream_error") from exc
                 logger.warning("Gemini stream dropped (%s); resuming from its last checkpoint", exc)
             if not resume or sends >= _MAX_TOKEN_SENDS:
