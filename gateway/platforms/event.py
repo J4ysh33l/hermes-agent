@@ -147,13 +147,15 @@ class MessageEvent:
     # Run-owned final presentation snapshot; never deserialized from ingress metadata.
     _notification_reply_muted: Optional[bool] = field(default=None, init=False, repr=False, compare=False)
 
-    def accept_interrupt(self) -> None:
+    def accept_interrupt(self, *, answered: bool = False) -> None:
         """The runner's stop/reset handler ran (past admission and slash access): the receiving adapter
         may cancel the session's turn. Marks every event this one was rewritten from, since the adapter
-        checks the event it dispatched, not a ``pre_gateway_dispatch`` rewrite's copy."""
+        checks the event it dispatched, not a ``pre_gateway_dispatch`` rewrite's copy. ``answered``: the
+        turn had finished its answer, which must reach the chat before the turn is cancelled."""
         event: Optional[MessageEvent] = self
         while event is not None:
             event._interrupt_accepted = True
+            event._interrupt_after_answer = answered
             event = getattr(event, "_rewritten_from", None)
 
     def absorb_reply_expected(self, other: "MessageEvent") -> None:

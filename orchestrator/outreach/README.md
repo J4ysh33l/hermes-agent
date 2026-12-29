@@ -9,8 +9,10 @@ one call per request. Only a command **you** type sends a plan: `/slack yes` or 
 | You type | Model calls | What happens |
 |---|---|---|
 | `/slack send @priya @rahul: <text>` | 0 | Sent at once, your exact words, one DM each (`send group …` for one group DM) |
+| `/slack send #home: <text>` | 0 | A post in a channel you are in → preview → `/slack yes`. `schedule` and `draft` take `#channels` too, also mixed with people; the whole command then waits |
 | `/slack schedule tomorrow 9am @priya: <text>` | 0 | Slack holds it and delivers it then (`chat.scheduleMessage`) |
 | `/slack draft @a @b @c: <what each should do>` | 1 | One message per person, in your style → preview → `/slack yes` |
+| `/slack #home: <text>` · `/slack #home tomorrow 9am: <text>` | 0 | Your exact words → preview → `/slack yes` (with a time, Slack holds the post until then) |
 | `/slack <any sentence>` | 1 | "tell Priya and Rahul the review moves to Friday" → drafts → `/slack yes` |
 | `/meet 15:00 30m @priya: vendor contract` | 0 | Booked at once if you are free then; otherwise shows the next free slot |
 | `/meet 15:00-19:00 15m @a @b … : Q3 reviews` | 0 | 1:1s back to back from 15:00 → preview → `/meet yes` |
@@ -20,7 +22,7 @@ one call per request. Only a command **you** type sends a plan: `/slack yes` or 
 | `yes` · `yes 1,3` · `yes 1-4` · `no` · `show` · `/slack edit 2 <text>` | 0 | Approve all or some lines, cancel, show, change a draft |
 
 Hermes' agent can do the same from plain chat through the `orchestrator:outreach` skill. It runs
-`$HERMES_HOME/scripts/outreach_draft.py`, which **only saves a plan**. You still type `/slack yes`.
+`$HERMES_HOME/scripts/outreach_draft.py`, which **only saves a plan**; no command line sends. You still type `/slack yes`.
 
 ## How meetings are timed
 
@@ -40,6 +42,7 @@ people, 15:00–19:00, 15 min each → 15:00, 15:20, … 18:00–18:15.
 
 ## Safety
 
+- A command that names a `#channel` never sends without `/slack yes`.
 - A name that matches two people stops the whole command. Nothing goes to a guess.
 - At most `daily_cap` (50) sends a day: Slack messages, invites and channel posts. A batch over the
   cap is refused whole, never cut off halfway.
@@ -67,10 +70,10 @@ people, 15:00–19:00, 15 min each → 15:00, 15:20, … 18:00–18:15.
 
 ## Tested
 
-- **Fakes** (`tests/test_outreach.py`, 18 tests): packing back to back, breaks around busy events,
+- **Fakes** (`tests/test_outreach.py`, 37 tests): packing back to back, breaks around busy events,
   overflow, clock words, send, schedule, ambiguous names, drafts with `yes 2`, edit, expiry, daily
   cap, instant booking, busy → next slot, a 5-person sentence on the Gemini chain, all-hands
-  invitees and Teams link, an Outlook-only person, missing calendar consent, and that the agent's
+  invitees and Teams link, channel posts (now, scheduled, drafted, exact text), an Outlook-only person, missing calendar consent, and that the agent's
   draft never sends. Breaking the packer and the approval guard turned 2 and 6 tests red.
 - **Live, 2026-11-22:**
   - `/slack send` and `/slack schedule` to yourself both worked (0.3 s).

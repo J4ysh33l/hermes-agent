@@ -694,12 +694,8 @@ def _reset_per_turn_agent_state(agent: Any) -> None:
     # Pre-turn connection health check: clean up dead TCP connections.
     if agent.api_mode != "anthropic_messages":
         with suppress(Exception):
-            if agent._cleanup_dead_connections():
-                agent._emit_diagnostic_status(
-                    "🔌 Detected stale connections from a previous provider "
-                    "issue — cleaned up automatically. Proceeding with fresh "
-                    "connection."
-                )
+            # Logged, not shown: a provider closing an idle connection between turns is routine.
+            agent._cleanup_dead_connections()
     # A stale streak against a local server that has since recovered must not fail this turn on arrival.
     with suppress(Exception):
         from agent.chat_completion_local import retry_recovered_local_server

@@ -33,6 +33,32 @@ def command_in_flight(guard) -> bool:
     return guard in _in_flight
 
 
+_ANSWER_SEND_TIMEOUT_SECONDS = 15.0
+_ends_after_answer: "weakref.WeakSet[asyncio.Task]" = weakref.WeakSet()
+
+
+async def _let_answer_out(adapter, session_key: str) -> None:
+    """/stop found the turn's answer finished: wait (bounded) until its task has sent it and ended. The
+    task gives up the session first, so a message that arrives meanwhile is not cancelled with it."""
+    task = adapter._session_tasks.pop(session_key, None)
+    if task is None or task.done():
+        return
+    adapter._expected_cancelled_tasks.add(task)
+    _ends_after_answer.add(task)
+    await asyncio.wait({task}, timeout=_ANSWER_SEND_TIMEOUT_SECONDS)
+    if not task.done() and adapter._session_tasks.setdefault(session_key, task) is not task:
+        task.cancel()  # wedged, and a newer message owns the session; else the caller cancels it
+
+
+def answer_sent(adapter, session_key: str) -> None:
+    """The turn's reply is out: a /stop from here on is about the next message, and one that waited for
+    this reply ends the turn now."""
+    if callable(leave_window := getattr(adapter.gateway_runner, "_leave_answer_window", None)):
+        leave_window(session_key)
+    if asyncio.current_task() in _ends_after_answer:
+        raise asyncio.CancelledError
+
+
 async def dispatch_active_session_command(adapter, event, session_key: str, cmd: str) -> None:
     """Reply, then cancel + drain if accepted; refused, the owner's turn and held input stay."""
     logger.debug("[%s] Command '/%s' bypassing active-session guard for %s", adapter.name, cmd, session_key)
@@ -47,7 +73,13 @@ async def dispatch_active_session_command(adapter, event, session_key: str, cmd:
         await adapter._dispatch_inline_reply(event, log_cmd=cmd)
         if adapter._authorization_check is None or getattr(event, "_interrupt_accepted", False) is True:
             adapter._discard_text_debounce(session_key)  # adapter-held media too (Telegram, #81370)
-            await adapter.cancel_session_processing(session_key, release_guard=False, discard_pending=False)
+            if cmd == "stop" and getattr(event, "_interrupt_after_answer", False) is True:
+                await _let_answer_out(adapter, session_key)
+                session_task = adapter._session_tasks.get(session_key)
+                if session_task is None or session_task not in _ends_after_answer:
+                    cancelled = True  # it ended by itself; a task here now belongs to a newer message
+            if not cancelled:
+                await adapter.cancel_session_processing(session_key, release_guard=False, discard_pending=False)
             cancelled = True
     finally:
         _in_flight.discard(command_guard)

@@ -3,26 +3,45 @@ client). Sibling of ``agent.agent_runtime_helpers``, which owns the pool-socket 
 
 from __future__ import annotations
 
-import contextlib
 import logging
+import select
+import socket
+import ssl
 from typing import Any
 
 logger = logging.getLogger("run_agent")  # origin module's logger name: log records / caplog filters unchanged
 
 
-def _socket_is_dead(sock) -> bool:
-    """Probe socket health with a non-blocking recv peek."""
-    import socket as _socket
+_CLOSE_ALERT_MAX_BYTES = 64  # a TLS close_notify record is about 30 bytes; a reply still being read is larger
+
+
+def _socket_events(sock: socket.socket) -> tuple[bool, bool]:
+    """``(readable, peer hung up)`` now, without waiting. The hang-up is only known on Linux."""
+    if not hasattr(select, "poll"):  # Windows
+        return bool(select.select([sock], [], [], 0)[0]), False
+    hangup = getattr(select, "POLLRDHUP", 0)
+    poller = select.poll()
+    poller.register(sock.fileno(), select.POLLIN | hangup)
+    events = next((events for _fd, events in poller.poll(0)), 0)
+    return bool(events), bool(events & (hangup | select.POLLHUP | select.POLLERR))
+
+
+def _socket_is_dead(sock: socket.socket) -> bool:
+    """Probe socket health with a peek at the raw bytes; the socket's mode and data stay untouched.
+
+    ``SSLSocket.recv`` rejects flags (ValueError), so TLS sockets are peeked through the plain
+    socket's ``recv``. A TLS peer says goodbye with a small alert record before its FIN: that record
+    alone, with the peer gone, is a dead connection too."""
     try:
-        sock.setblocking(False)
-        return sock.recv(1, _socket.MSG_PEEK | _socket.MSG_DONTWAIT) == b""
+        readable, hung_up = _socket_events(sock)
+        if not readable:
+            return False
+        pending = socket.socket.recv(sock, _CLOSE_ALERT_MAX_BYTES, socket.MSG_PEEK)
     except BlockingIOError:
-        return False  # no data available: socket is healthy
-    except OSError:
+        return False  # another thread read it first: healthy
+    except (OSError, ValueError):  # ValueError: already closed (fd -1)
         return True
-    finally:
-        with contextlib.suppress(OSError):
-            sock.setblocking(True)
+    return not pending or (hung_up and isinstance(sock, ssl.SSLSocket) and len(pending) < _CLOSE_ALERT_MAX_BYTES)
 
 
 def _count_dead_pool_sockets(client: Any) -> int:

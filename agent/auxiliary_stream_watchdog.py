@@ -59,6 +59,8 @@ class ChatStreamWatchdog:
         # connection back to the pool: a timer callback that already woke must never shut down a
         # pooled connection a later request has acquired (keepalive reuse).
         self._sock = _stream_socket(stream)
+        # A stream that opens its request on the first read (native Gemini) has no socket yet: it cuts its own.
+        self._abort_read = getattr(stream, "abort_read", None) if self._sock is None else None
         self._fence_release(getattr(getattr(stream, "response", None), "stream", None))
         if first_token_window is not None:
             self._rearm(first_token_window)
@@ -113,6 +115,8 @@ class ChatStreamWatchdog:
             if self._sock is not None:
                 from agent.agent_runtime_helpers import _shutdown_socket
                 _shutdown_socket(self._sock)
+            elif callable(self._abort_read):
+                self._abort_read()
 
     def finish(self) -> None:
         with self._lock:

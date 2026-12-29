@@ -16,6 +16,7 @@ def _scripted_stream_client(monkeypatch, streams):
     sent = []
 
     class _Stream:
+        stream = SimpleNamespace(close=lambda: None)  # httpx.Response.stream: the body, closed on release
         status_code = 200
 
         def __init__(self, script):
@@ -34,7 +35,7 @@ def _scripted_stream_client(monkeypatch, streams):
                 yield f"data: {json.dumps(item)}\n\n"
 
     class DummyHTTP:
-        def stream(self, method, url, json=None, headers=None, timeout=None):
+        def stream(self, method, url, json=None, headers=None, timeout=None, extensions=None):
             sent.append(json)
             return _Stream(streams[min(len(sent), len(streams)) - 1])
 
@@ -92,6 +93,7 @@ def test_long_decode_hop_ceiling_ends_as_length(monkeypatch):
     sent = []
 
     class _Stream:
+        stream = SimpleNamespace(close=lambda: None)  # httpx.Response.stream: the body, closed on release
         def __init__(self, payload):
             self.status_code, self._payload = 200, payload
 
@@ -109,7 +111,7 @@ def test_long_decode_hop_ceiling_ends_as_length(monkeypatch):
             sent.append(json)
             return SimpleNamespace(status_code=200, json=lambda payload=hop(len(sent)): payload)
 
-        def stream(self, method, url, json=None, headers=None, timeout=None):
+        def stream(self, method, url, json=None, headers=None, timeout=None, extensions=None):
             sent.append(json)
             return _Stream(hop(len(sent)))
 

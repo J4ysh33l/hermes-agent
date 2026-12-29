@@ -31,7 +31,8 @@ ActionKind = Literal["dm", "scheduled", "channel_post", "event"]
 @dataclass(frozen=True)
 class Action:
     """One thing sent. ``dm``: user_ids + text (several ids = one group DM). ``scheduled``: same,
-    plus post_at. ``channel_post``: channel_id + text ({join} is filled from the event before it).
+    plus post_at. ``channel_post``: channel_id + text ({join} is filled from the event before it);
+    with a post_at, Slack posts it then.
     ``event``: subject, body, start/end (ISO, UTC), attendees [{name, email}]."""
 
     kind: ActionKind

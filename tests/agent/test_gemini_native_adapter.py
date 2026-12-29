@@ -686,7 +686,7 @@ def test_gemini_3x_embeds_image_in_function_response_parts(model):
         tools=[],
         tool_choice=None,
     )
-    fr = request["contents"][1]["parts"][0]["functionResponse"]
+    fr = request["contents"][-1]["parts"][0]["functionResponse"]
     assert "parts" in fr, "Gemini 3.x must embed image inlineData in functionResponse.parts"
     assert fr["parts"][0]["inlineData"]["mimeType"] == "image/png"
     assert fr["parts"][0]["inlineData"]["data"]
@@ -702,7 +702,7 @@ def test_gemini_2x_does_not_embed_image_parts():
         tools=[],
         tool_choice=None,
     )
-    fr = request["contents"][1]["parts"][0]["functionResponse"]
+    fr = request["contents"][-1]["parts"][0]["functionResponse"]
     assert "parts" not in fr
 
 
@@ -735,7 +735,7 @@ def test_text_only_tool_result_has_no_parts():
         tools=[],
         tool_choice=None,
     )
-    fr = request["contents"][1]["parts"][0]["functionResponse"]
+    fr = request["contents"][-1]["parts"][0]["functionResponse"]
     assert "parts" not in fr
 
 
@@ -932,6 +932,7 @@ def test_long_decode_continues_across_hops_and_reports_first_hop_prompt(monkeypa
     sent = []
 
     class _Stream:
+        stream = SimpleNamespace(close=lambda: None)  # httpx.Response.stream: the body, closed on release
         def __init__(self, payload):
             self.status_code, self._payload = 200, payload
 
@@ -951,7 +952,7 @@ def test_long_decode_continues_across_hops_and_reports_first_hop_prompt(monkeypa
             sent.append(json)
             return DummyResponse(payload=hops[len(sent) - 1])
 
-        def stream(self, method, url, json=None, headers=None, timeout=None):
+        def stream(self, method, url, json=None, headers=None, timeout=None, extensions=None):
             sent.append(json)
             return _Stream(hops[len(sent) - 1])
 
@@ -984,6 +985,7 @@ def _blocking_client(monkeypatch, payload):
     from agent.gemini_native_adapter import GeminiNativeClient
 
     class _Stream:
+        stream = SimpleNamespace(close=lambda: None)  # httpx.Response.stream: the body, closed on release
         status_code, headers = 200, {}
 
         def __enter__(self):
@@ -999,7 +1001,7 @@ def _blocking_client(monkeypatch, payload):
         def post(self, url, json=None, headers=None, timeout=None):
             return DummyResponse(payload=payload)
 
-        def stream(self, method, url, json=None, headers=None, timeout=None):
+        def stream(self, method, url, json=None, headers=None, timeout=None, extensions=None):
             return _Stream()
 
         def close(self):
