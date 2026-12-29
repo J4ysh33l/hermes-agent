@@ -205,6 +205,21 @@ class SlackSend(Base):
                          "one person: Flash-Lite first, Gemma when it fails")
         self.assertNotIn("responseSchema", configs[2][1], "Gemma has no schema support")
 
+    def test_when_every_model_fails_the_chain_is_tried_once_more(self):
+        answers = [http_error(503, "overloaded"), http_error(503, "overloaded"),
+                   lambda _call: gemini({"messages": [{"to": "p1", "text": "Q3 numbers by Friday?"}]})]
+        self.http.on("POST", GEMINI, lambda call: answers.pop(0)(call))
+        self.assertIn("Q3 numbers by Friday?", self.slack("draft @priya: ask for Q3 numbers by Friday"))
+        self.assertEqual(self.model_calls(), ["gemini-3.1-flash-lite", "gemma-4-31b-it", "gemini-3.1-flash-lite"])
+
+    def test_a_second_failure_is_explained_without_the_raw_http_error(self):
+        self.http.on("POST", GEMINI, http_error(503, "overloaded"))
+        answer = self.slack("draft @priya: ask for Q3 numbers by Friday")
+        self.assertIn("Nothing was sent", answer)
+        self.assertNotIn("503", answer)
+        self.assertNotIn("overloaded", answer)
+        self.assertEqual(len(self.model_calls()), 4, "two models, two rounds, then it stops")
+
     def test_drafts_are_written_in_the_style_file_and_keep_the_facts_rule(self):
         (self.state / "outreach").mkdir(exist_ok=True)
         (self.state / "outreach/style.md").write_text("Hinglish with teammates. Example: {bhai} update?",
